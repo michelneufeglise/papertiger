@@ -9,6 +9,7 @@ import {
   cancelBatch,
   clearSelection,
   clearJobs,
+  forgetSource,
   toggleSelected,
   selectAll,
   setManualReview,
@@ -20,7 +21,7 @@ import {
   type Strength,
   type DocJob,
 } from '../lib/humanizeStore'
-import { useSources } from '../lib/sourcesStore'
+import { useSources, cancel, removeSource } from '../lib/sourcesStore'
 import { addFiles, pickFiles, useFileDrop } from '../lib/addFiles'
 import type { Source, SourceInput } from '../lib/sources'
 import { ReviewPortal } from '../components/humanize/ReviewPortal'
@@ -266,6 +267,21 @@ function readingLabel(s: Source): string {
   return 'reading…'
 }
 
+function RemoveButton({ name, disabled, onClick }: { name: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Remove ${name}`}
+      title="Remove"
+      disabled={disabled}
+      onClick={onClick}
+      className="mr-1.5 ml-1 h-7 w-7 shrink-0 flex items-center justify-center text-fg-faint hover:text-danger focus-visible:text-danger focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-rose focus-visible:outline-offset-2 disabled:opacity-40 disabled:pointer-events-none"
+    >
+      <Trash2 size={16} aria-hidden="true" />
+    </button>
+  )
+}
+
 export const HumanizeScreen: React.FC = () => {
   const navigate = useNavigate()
   const settings = useSettings()
@@ -278,6 +294,11 @@ export const HumanizeScreen: React.FC = () => {
     [sources],
   )
   const running = h.runningId !== null
+  const removeDoc = useCallback((id: string) => {
+    cancel(id)
+    removeSource(id)
+    forgetSource(id)
+  }, [])
   const noWriter = settings.writerTag === null
 
   const selectedValid = useMemo(() => h.selected.filter(id => doneSources.some(s => s.id === id)), [h.selected, doneSources])
@@ -498,50 +519,58 @@ export const HumanizeScreen: React.FC = () => {
                   {doneSources.map(s => {
                     const on = selectedValid.includes(s.id)
                     return (
-                      <button
+                      <div
                         key={s.id}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={on}
-                        disabled={running}
-                        onClick={() => toggleSelected(s.id)}
                         className={clsx(
-                          'wobble border-2 px-3.5 py-2 text-left max-w-full transition-colors flex items-center gap-2.5',
-                          'disabled:opacity-60 disabled:pointer-events-none',
+                          'wobble border-2 max-w-full transition-colors flex items-center',
+                          running && 'opacity-60',
                           on
                             ? 'border-[var(--line)] bg-rose/50 shadow-[2px_3px_0_var(--line)]'
                             : 'border-[var(--line-soft)] bg-panel hover:bg-rose/30',
                         )}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={clsx(
-                            'h-5 w-5 shrink-0 border-2 flex items-center justify-center wobble',
-                            on ? 'border-[var(--line)] bg-panel' : 'border-[var(--line-soft)]',
-                          )}
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={on}
+                          disabled={running}
+                          onClick={() => toggleSelected(s.id)}
+                          className="flex items-center gap-2.5 text-left min-w-0 pl-3.5 py-2 bg-transparent border-0 disabled:pointer-events-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-rose focus-visible:outline-offset-2"
                         >
-                          {on && <Check size={14} strokeWidth={3.5} />}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block font-display text-[17px] text-fg truncate max-w-[320px]">{s.name}</span>
-                          <span className="block font-mono text-[11px] text-fg-faint">
-                            {wordCount(s.text).toLocaleString()} words
+                          <span
+                            aria-hidden="true"
+                            className={clsx(
+                              'h-5 w-5 shrink-0 border-2 flex items-center justify-center wobble',
+                              on ? 'border-[var(--line)] bg-panel' : 'border-[var(--line-soft)]',
+                            )}
+                          >
+                            {on && <Check size={14} strokeWidth={3.5} />}
                           </span>
-                        </span>
-                      </button>
+                          <span className="min-w-0">
+                            <span className="block font-display text-[17px] text-fg truncate max-w-[320px]">{s.name}</span>
+                            <span className="block font-mono text-[11px] text-fg-faint">
+                              {wordCount(s.text).toLocaleString()} words
+                            </span>
+                          </span>
+                        </button>
+                        <RemoveButton name={s.name} disabled={running} onClick={() => removeDoc(s.id)} />
+                      </div>
                     )
                   })}
                   {pendingSources.map(s => (
                     <div
                       key={s.id}
                       role="status"
-                      className="wobble border-2 border-dashed border-[var(--line-soft)] bg-panel px-3.5 py-2 max-w-full flex items-center gap-2.5 opacity-80"
+                      className={clsx(
+                        'wobble border-2 border-dashed border-[var(--line-soft)] bg-panel pl-3.5 py-2 max-w-full flex items-center gap-2.5 opacity-80',
+                      )}
                     >
                       <span aria-hidden="true" className="h-5 w-5 shrink-0 wobble border-2 border-[var(--line-soft)]" />
                       <span className="min-w-0">
                         <span className="block font-display text-[17px] text-fg truncate max-w-[320px]">{s.name}</span>
                         <span className="block font-mono text-[11px] text-fg-faint">{readingLabel(s)}</span>
                       </span>
+                      <RemoveButton name={s.name} disabled={running} onClick={() => removeDoc(s.id)} />
                     </div>
                   ))}
                 </div>

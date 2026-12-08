@@ -432,3 +432,22 @@ export function clearJobs(): void {
   if (batch) return
   setState({ jobs: {}, order: [], runningId: null, error: null })
 }
+
+/**
+ * Drops one document from the selection, the order and the jobs, so its preview
+ * card and result disappear. Ignored while that document is running.
+ */
+export function forgetSource(id: string): void {
+  if (state.runningId === id) return
+  const inSelected = state.selected.includes(id)
+  const inOrder = state.order.includes(id)
+  const inJobs = id in state.jobs
+  if (!inSelected && !inOrder && !inJobs) return
+  const jobs = { ...state.jobs }
+  delete jobs[id]
+  setState({
+    selected: inSelected ? state.selected.filter(x => x !== id) : state.selected,
+    order: inOrder ? state.order.filter(x => x !== id) : state.order,
+    jobs,
+  })
+}

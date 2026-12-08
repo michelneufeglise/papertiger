@@ -441,3 +441,19 @@ describing what was planned and what was implemented.
   - At 960×640 the guide and footer stay visible and the content scrolls.
 - **Not verified:** the Tauri window by eye, and a real model download (all models were already pulled).
 - **Test note:** React's `onMouseEnter` does not fire for synthetic `mouseenter` events. Use the browser tool's hover.
+
+### 2026-12-08 — Bin button on the Humanize document chips (Opus plan, Sonnet build)
+- **Why:** the user had the same .docx three times in the Humanize picker and no way to remove it there.
+- **UI** (`src/screens/HumanizeScreen.tsx`):
+  - Each done chip is now a wrapper `div` with the old wobble, border and background, holding the `role="checkbox"` button and a `Trash2` bin. A button can't be nested in a button.
+  - Pending ("reading…") chips get the same bin.
+  - The bin is a local `RemoveButton` (`aria-label="Remove <file>"`, faint ink, `--danger` on hover and focus), disabled while a batch runs.
+  - It calls `cancel` and `removeSource` (like the Sources bin, with no confirmation), then `forgetSource`. The file on disk is untouched.
+- **Store:** `forgetSource(id)` in `humanizeStore.ts` drops the id from `selected`, `order` and `jobs`, so its preview card and result go too. It does nothing for the running document.
+- **Verified in the browser** (build, lint and 114 tests clean):
+  - Binning a selected chip drops it and its words from "n selected · N words".
+  - Binning an unselected chip leaves the selection alone.
+  - The stored sources list empties, so Sources no longer shows the file.
+  - Tab goes from a chip to its bin.
+  - During a real qwen3 4B run the bins are disabled; afterwards, binning the document removes its Done card and its result.
+  - Night mode looks right.

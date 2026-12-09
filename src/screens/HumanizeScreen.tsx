@@ -26,6 +26,7 @@ import { addFiles, pickFiles, useFileDrop } from '../lib/addFiles'
 import type { Source, SourceInput } from '../lib/sources'
 import { ReviewPortal } from '../components/humanize/ReviewPortal'
 import { useSettings } from '../lib/settings'
+import { duplicateIds } from '../lib/humanize/duplicates'
 import { toView, renderMarkdown } from '../lib/humanize/render'
 import type { Block } from '../lib/humanize/segment'
 import { DownloadMenu } from '../components/humanize/DownloadMenu'
@@ -299,6 +300,14 @@ export const HumanizeScreen: React.FC = () => {
     removeSource(id)
     forgetSource(id)
   }, [])
+  const removeDocs = useCallback(
+    (ids: string[]) => {
+      for (const id of ids) removeDoc(id)
+    },
+    [removeDoc],
+  )
+  const dupIds = useMemo(() => duplicateIds(sources), [sources])
+  const dupSet = useMemo(() => new Set(dupIds), [dupIds])
   const noWriter = settings.writerTag === null
 
   const selectedValid = useMemo(() => h.selected.filter(id => doneSources.some(s => s.id === id)), [h.selected, doneSources])
@@ -324,6 +333,23 @@ export const HumanizeScreen: React.FC = () => {
     return out
   }, [sources, selectedValid, h.order, h.jobs])
 
+  const [confirming, setConfirming] = useState<'selected' | 'duplicates' | null>(null)
+  const removeConfirmRef = useRef<HTMLButtonElement | null>(null)
+  const selectAllRef = useRef<HTMLButtonElement | null>(null)
+  const confirmCount = confirming === 'selected' ? selectedValid.length : confirming === 'duplicates' ? dupIds.length : 0
+  if (confirming && (confirmCount === 0 || running)) setConfirming(null)
+  useEffect(() => {
+    if (confirming) removeConfirmRef.current?.focus()
+  }, [confirming])
+  const cancelConfirm = () => {
+    setConfirming(null)
+    selectAllRef.current?.focus()
+  }
+  const confirmRemove = () => {
+    removeDocs(confirming === 'selected' ? selectedValid : dupIds)
+    setConfirming(null)
+    selectAllRef.current?.focus()
+  }
   const [userActive, setUserActive] = useState<string | null>(null)
   const [reviewId, setReviewId] = useState<string | null>(null)
   const openerRef = useRef<HTMLElement | null>(null)
@@ -446,8 +472,10 @@ export const HumanizeScreen: React.FC = () => {
     return text
   }
 
-  const linkBtn =
-    'font-mono text-[11px] uppercase tracking-[0.08em] text-fg-muted underline decoration-dotted underline-offset-4 hover:text-fg disabled:opacity-50 disabled:pointer-events-none'
+  // Colourless base, so danger variants don't fight text-fg-muted / hover:text-fg.
+  const linkBase =
+    'font-mono text-[11px] uppercase tracking-[0.08em] underline decoration-dotted underline-offset-4 disabled:opacity-50 disabled:pointer-events-none'
+  const linkBtn = `${linkBase} text-fg-muted hover:text-fg`
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -470,13 +498,61 @@ export const HumanizeScreen: React.FC = () => {
               <p className={LABEL}>Documents</p>
               {doneSources.length > 0 && (
                 <>
-                  <button type="button" className={linkBtn} disabled={running} onClick={selectAll}>
+                  <button ref={selectAllRef} type="button" className={linkBtn} disabled={running} onClick={selectAll}>
                     Select all
                   </button>
                   <span aria-hidden="true" className="text-fg-faint -mx-2">·</span>
                   <button type="button" className={linkBtn} disabled={running} onClick={clearSelection}>
                     Clear
                   </button>
+                  {([
+                    ['selected', 'Remove selected', selectedValid.length],
+                    ['duplicates', 'Remove duplicates', dupIds.length],
+                  ] as const).map(([kind, label, n]) =>
+                    n === 0 ? null : (
+                      <React.Fragment key={kind}>
+                        <span aria-hidden="true" className="text-fg-faint -mx-2">·</span>
+                        {confirming === kind ? (
+                          <span
+                            role="group"
+                            aria-label="Confirm removal"
+                            className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-fg"
+                            onKeyDown={e => {
+                              if (e.key === 'Escape') {
+                                e.stopPropagation()
+                                cancelConfirm()
+                              }
+                            }}
+                          >
+                            <span>
+                              Remove {n} document{n === 1 ? '' : 's'}?
+                            </span>
+                            <button
+                              ref={removeConfirmRef}
+                              type="button"
+                              className={clsx(linkBase, 'text-danger hover:opacity-80')}
+                              onClick={confirmRemove}
+                            >
+                              Remove
+                            </button>
+                            <button type="button" className={linkBtn} onClick={cancelConfirm}>
+                              Keep
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className={clsx(linkBase, 'inline-flex items-center gap-1 text-fg-muted hover:text-danger focus-visible:text-danger')}
+                            disabled={running}
+                            onClick={() => setConfirming(kind)}
+                          >
+                            <Trash2 size={13} aria-hidden="true" />
+                            {label} ({n})
+                          </button>
+                        )}
+                      </React.Fragment>
+                    ),
+                  )}
                 </>
               )}
             </div>
@@ -549,7 +625,7 @@ export const HumanizeScreen: React.FC = () => {
                           <span className="min-w-0">
                             <span className="block font-display text-[17px] text-fg truncate max-w-[320px]">{s.name}</span>
                             <span className="block font-mono text-[11px] text-fg-faint">
-                              {wordCount(s.text).toLocaleString()} words
+                              {wordCount(s.text).toLocaleString()} words{dupSet.has(s.id) ? ' · copy' : ''}
                             </span>
                           </span>
                         </button>

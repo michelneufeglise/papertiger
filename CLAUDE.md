@@ -457,3 +457,37 @@ describing what was planned and what was implemented.
   - Tab goes from a chip to its bin.
   - During a real qwen3 4B run the bins are disabled; afterwards, binning the document removes its Done card and its result.
   - Night mode looks right.
+
+### 2026-12-08 — Bulk bins on Humanize: remove selected and remove duplicates (Opus plan, Sonnet build)
+- **Why:** removing duplicates took one click per copy. The user chose both bulk actions.
+- **Duplicates** (`src/lib/humanize/duplicates.ts`):
+  - `duplicateIds(sources)` groups done sources by normalised text (trim, whitespace collapsed). The name is ignored.
+  - It keeps the oldest per group (`addedAt`; on a tie the later array index, since `addSource` prepends) and returns the rest.
+  - There are 7 tests in `duplicates.test.ts`.
+- **UI** (`HumanizeScreen.tsx`):
+  - After "Select all · Clear" there are `Remove selected (n)` and `Remove duplicates (n)`, each shown only when n > 0 and disabled while a batch runs.
+  - The first click swaps the link for an inline "Remove n documents? Remove · Keep". Escape or Keep cancels, and focus returns to "Select all".
+  - Duplicate chips show "· copy" after the word count.
+  - The link style now has a colourless `linkBase`, because `text-fg-muted` beat `text-danger` in the generated CSS.
+- **Verified in the browser** (121 tests, build and lint clean):
+  - a.md plus a same-text copy, a whitespace-variant copy and b.md: "Remove duplicates (2)" with the two newer copies marked; Remove kept the oldest a.md (checked by id) and b.md.
+  - "Remove selected": Keep removes nothing, and Remove empties the list along with the finished Done card.
+  - Escape cancels.
+  - The links are disabled during a real qwen3 4B run.
+  - "Remove" computes to `--danger`, and Night mode looks right.
+
+### 2026-12-08 — README overview with screenshots (Opus plan, Sonnet build)
+- **README.md is rewritten:**
+  - a centred icon and wordmark (a `<picture>` with a light variant, `docs/screenshots/wordmark-light.png`, for GitHub's dark theme), a pitch and a hero shot;
+  - What it does, 100% on-device, and Guided setup (a 2-column table of 8 wizard shots with captions);
+  - The screens (Sources, Draft, Humanize and review, Settings, Night), Requirements (model sizes and RAM guidance), Run from source and Status.
+- **Screenshots:** 15 JPEGs in `docs/screenshots/`, 1600×1000 at quality 80, about 3.6 MB in total. PNG was 18 MB.
+- **Capture:** `design/tools/capture_screenshots.cjs` is dev-only.
+  - It uses Playwright WebKit (the npx cache module, `webkit-2227`) against the 1430 preview at 1280×800 @2x.
+  - Usage: `node design/tools/capture_screenshots.cjs [hero-chat wizard sources draft humanize humanize-review settings night]`.
+  - It seeds the settings per context: OCR q8 and qwen3 4B, with Gemma 3 12B for the Humanize shots, because with qwen3 4B the guard rejected most rewrites.
+  - The wizard group stubs `__TAURI_INTERNALS__` to answer only `hardware_info` with this Mac's real values.
+  - The content is real: `docs/sample-page.pdf` read from its text layer, a live Draft stream, and a real Humanize run with review.
+- **Note:** the Your Mac and Models shots show the capture machine (M1 Max, 64 GB), not the target MacBook Air.
+- **Verified:** every image was looked at by eye, and every `src` / `srcset` in the README exists. The README was not rendered on GitHub before pushing.
+- The older `docs/ux-v*.png` files are dev evidence and are left in place.

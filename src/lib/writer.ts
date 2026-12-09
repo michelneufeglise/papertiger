@@ -1,5 +1,5 @@
-import type { ChatMessage, ChatOptions } from './ollama'
-import { chatStream, stripThinking } from './ollama'
+import type { ChatMessage, ChatOptions } from './llm'
+import { chatStream, stripThinking } from './llm'
 import { WRITER_NUM_CTX, writerById } from './models'
 import { readSettings } from './settings'
 import { getSources } from './sourcesStore'
@@ -82,7 +82,7 @@ export function setIntentProvider(fn: () => string[]): void {
 
 export async function writeSection(sectionId: string, signal?: AbortSignal): Promise<void> {
   const settings = readSettings()
-  if (!settings.writerTag || !settings.writerId) {
+  if (!settings.writerId || settings.writerSkipped) {
     throw new Error('No writer model configured')
   }
   const model = writerById(settings.writerId)
@@ -114,13 +114,12 @@ export async function writeSection(sectionId: string, signal?: AbortSignal): Pro
   const opts: ChatOptions = {
     numCtx: WRITER_NUM_CTX,
     temperature: 0.6,
-    keepAlive: '10m',
   }
   if (model.thinking) opts.think = false
 
   try {
     await chatStream(
-      model.tag,
+      model.id,
       messages,
       (_token, full) => {
         const content = model.stripThink ? stripThinking(full) : full

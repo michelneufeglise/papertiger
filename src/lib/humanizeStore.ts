@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { getSources } from './sourcesStore'
 import { readSettings } from './settings'
-import { OllamaError } from './ollama'
+import { LlmError } from './llm'
 import { runHumanize, type FlaggedBlock, type HumanizeEvent } from './humanize/run'
 import type { Block } from './humanize/segment'
 import type { Strength, Tone } from './humanize/prompts'
@@ -249,7 +249,7 @@ function stripExtension(name: string): string {
 }
 
 function errorMessage(e: unknown): string {
-  if (e instanceof OllamaError || e instanceof Error) return e.message
+  if (e instanceof LlmError || e instanceof Error) return e.message
   return 'Something went wrong while rewriting.'
 }
 
@@ -374,7 +374,8 @@ export async function startBatch(): Promise<void> {
   const ids = state.selected.filter((id) => usable.has(id))
   if (ids.length !== state.selected.length) setState({ selected: ids })
   if (ids.length === 0) return
-  const model = readSettings().writerTag
+  const settings = readSettings()
+  const model = settings.writerSkipped ? null : settings.writerId
   if (!model) {
     setState({ error: 'No writer model is set up.' })
     return

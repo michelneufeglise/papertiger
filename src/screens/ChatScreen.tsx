@@ -97,7 +97,7 @@ export const ChatScreen: React.FC = () => {
   }
 
   const isEmpty = messages.length === 0
-  const writerConfigured = settings.writerTag !== null
+  const writerConfigured = settings.writerId !== null && !settings.writerSkipped
 
   // A freshly-pushed streaming assistant message with no content yet is shown as
   // the typing indicator instead of an empty bubble; once tokens start arriving

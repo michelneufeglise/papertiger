@@ -4,7 +4,6 @@ export type StepId =
   | 'welcome'
   | 'privacy'
   | 'mac'
-  | 'ollama'
   | 'ocr'
   | 'writer'
   | 'download'
@@ -47,15 +46,8 @@ export const STEPS: StepDef[] = [
     id: 'mac',
     chapter: 'Your Mac',
     label: 'Your Mac',
-    guide: "Let me take a quick look at your Mac, so I can pick models that run well on it.",
+    guide: 'Everything I need to run models is built in, so there is nothing to install. I just check your Mac.',
     tiger: 'wonder',
-  },
-  {
-    id: 'ollama',
-    chapter: 'Your Mac',
-    label: 'Ollama',
-    guide: 'I use a small helper app called Ollama to run models on your Mac. Let me check that it is running.',
-    tiger: 'thinking',
   },
   {
     id: 'ocr',
@@ -76,7 +68,7 @@ export const STEPS: StepDef[] = [
     id: 'download',
     chapter: 'Models',
     label: 'Download',
-    guide: 'I am fetching your models now. Big files take a while, so feel free to grab a coffee.',
+    guide: 'I am fetching your models now. This happens once, and big files take a while, so grab a coffee.',
     tiger: 'busy',
   },
   {

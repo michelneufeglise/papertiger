@@ -26,11 +26,11 @@
 
 ## 100% on-device
 
-The models run on your Mac through [Ollama](https://ollama.com). Your files stay on your Mac and nothing is uploaded.
+The models run on your Mac with a built-in engine ([llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server`, bundled in the app). There is nothing else to install. Your files stay on your Mac and nothing is uploaded. The one-time model download in the setup wizard is the only time Paper Tiger uses the network.
 
 ## Guided setup
 
-On first launch a 12-step wizard, in 6 chapters, walks you through everything. Paper Tiger guides each step, detects whether Ollama is running, and recommends models that fit your Mac's chip and memory. You can run it again any time from Settings.
+On first launch an 11-step wizard, in 6 chapters, walks you through everything. Paper Tiger guides each step, reads your Mac's chip and memory, recommends models that fit, and downloads them. You can run it again any time from Settings.
 
 <table>
   <tr>
@@ -40,23 +40,23 @@ On first launch a 12-step wizard, in 6 chapters, walks you through everything. P
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/setup-your-mac.jpg" width="100%" alt="Your Mac step"><br>
-      <b>Your Mac.</b> Chip, memory, macOS and cores are read so the model suggestions fit your hardware.
+      <b>Your Mac.</b> Chip, memory, macOS and cores are read so the model suggestions fit your hardware. The model engine is built in.
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/setup-ollama.jpg" width="100%" alt="Ollama step"><br>
-      <b>Ollama.</b> The wizard checks that Ollama is running and tells you what to do if it is not.
-    </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/setup-models.jpg" width="100%" alt="OCR model step"><br>
       <b>Reading model.</b> Pick the 8-bit or 4-bit OCR model; the one that suits your Mac is marked recommended.
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <img src="docs/screenshots/setup-writer.jpg" width="100%" alt="Writer model step"><br>
       <b>Writer.</b> Optional. Choose a writer model from Qwen, Gemma or DeepSeek, shown by what fits in your memory.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/setup-download.jpg" width="100%" alt="Download step"><br>
+      <b>Download.</b> Model files are fetched once, with progress and a checksum. Files you already have are reused.
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/setup-preferences.jpg" width="100%" alt="Writing style step"><br>
@@ -113,11 +113,15 @@ Every screen has a dark Night theme, with each tiger on a cream sticker.
 
 ## Requirements
 
-- A Mac with macOS, and [Ollama](https://ollama.com) installed. Ollama on macOS needs macOS 14 or later.
+- A Mac with macOS 13.3 or later. Nothing else to install: the model engine is built in (llama.cpp `llama-server`, using Metal on Apple Silicon and the CPU on Intel).
+- **Models.** The setup wizard downloads them once from Hugging Face and checks their checksums. If you already have byte-identical files in Ollama's model store, they are copied instead of downloaded.
 - **OCR model (Unlimited-OCR).**
-  - Q4_K_M: about 1.95 GB plus an 825 MB vision projector, around 3.8 GB in memory. This is the default for 8 GB Macs and Intel Macs.
-  - q8_0: about 4.0 GB, around 5 GB in memory. For Apple Silicon with 16 GB or more.
-- **Writer model (optional).** Qwen 3 (4B, 8B), Gemma 3 (4B, 12B) or DeepSeek-R1 (1.5B, 8B), each as Q4_K_M or Q8_0. The setup wizard offers the ones that fit your memory.
+  - 4-bit (Q4_K_M): 2.4 GB to download, about 4 GB in memory. This is the default for 8 GB Macs and Intel Macs.
+  - 8-bit (q8_0): 3.6 GB to download, about 5 GB in memory. For Apple Silicon with 16 GB or more.
+- **Writer model (optional).** Each as Q4_K_M or Q8_0, offered by what fits in your memory (download size):
+  - Qwen 3 4B (2.5 / 4.3 GB) and 8B (5.0 / 8.7 GB)
+  - Gemma 3 4B (2.5 / 4.1 GB) and 12B (7.3 / 12.5 GB)
+  - DeepSeek-R1 1.5B (1.1 / 1.9 GB) and 8B (5.0 / 8.7 GB)
 - Intel Macs run on the CPU only and are slow.
 
 ## Run from source
@@ -127,6 +131,12 @@ You need Node 22 or newer, a Rust toolchain and the Xcode command line tools.
 ```bash
 npm install
 ```
+
+```bash
+npm run fetch:engine
+```
+
+This downloads the pinned llama.cpp build (b13120) and checks its sha256. `tauri dev` and `tauri build` run it automatically when the engine is missing.
 
 ```bash
 npm run tauri dev
@@ -144,4 +154,4 @@ Built with Tauri 2, React, TypeScript, Tailwind v4 and Vite.
 
 ## Status
 
-Work in progress. Paper Tiger is not yet packaged as a signed `.dmg`, and for now the models run through a local Ollama.
+Work in progress. Paper Tiger is not yet packaged as a signed `.dmg`.

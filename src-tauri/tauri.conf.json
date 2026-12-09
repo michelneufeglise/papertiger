@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeDevCommand": "npm run fetch:engine && npm run dev",
+    "beforeBuildCommand": "npm run fetch:engine && npm run build"
   },
   "app": {
     "windows": [
@@ -42,6 +42,24 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "externalBin": [
+      "binaries/llama-server"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "13.3",
+      "frameworks": [
+        "binaries/lib/libggml-base.1.dylib",
+        "binaries/lib/libggml-blas.1.dylib",
+        "binaries/lib/libggml-cpu.1.dylib",
+        "binaries/lib/libggml-metal.1.dylib",
+        "binaries/lib/libggml-rpc.1.dylib",
+        "binaries/lib/libggml.1.dylib",
+        "binaries/lib/libllama-common.1.dylib",
+        "binaries/lib/libllama-server-impl.dylib",
+        "binaries/lib/libllama.1.dylib",
+        "binaries/lib/libmtmd.1.dylib"
+      ]
     }
   }
 }

@@ -86,6 +86,9 @@ export const Writer: React.FC = () => {
                       )
                     })}
                   </div>
+                  {family === 'gemma' && (
+                    <p className="font-mono text-[11px] text-fg-faint mt-3">Gemma Terms of Use apply</p>
+                  )}
                 </GlassCard>
               )
             })}

@@ -1,12 +1,13 @@
 import React from 'react'
 import { GlassCard, GlassButton } from '../../../components/ui'
+import { engineLabel } from '../../../lib/engine'
 import { useGuide, useWizard } from '../WizardContext'
 import { Heading, WizardActions } from '../parts'
 
 const fmtGb = (n: number) => n.toFixed(1)
 
 export const YourMac: React.FC = () => {
-  const { hw, next, returnToDone } = useWizard()
+  const { hw, engine, next, returnToDone } = useWizard()
   useGuide('mac', hw ? { tiger: 'happy', line: 'Nice Mac! I will use this to recommend models that fit it.' } : null)
 
   return (
@@ -18,7 +19,7 @@ export const YourMac: React.FC = () => {
         {!hw ? (
           <p className="font-mono text-sm text-fg-faint">Reading your Mac…</p>
         ) : (
-          <dl className="grid grid-cols-[120px_1fr] gap-y-3.5 items-center">
+          <dl className="grid grid-cols-[130px_1fr] gap-y-3.5 items-center">
             <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-fg-faint">Chip</dt>
             <dd className="font-mono text-sm text-fg">{hw.source === 'browser' ? 'Browser preview' : hw.chip}</dd>
 
@@ -30,6 +31,9 @@ export const YourMac: React.FC = () => {
 
             <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-fg-faint">Cores</dt>
             <dd className="font-mono text-sm text-fg">{hw.cpuCores || '—'}</dd>
+
+            <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-fg-faint">Model engine</dt>
+            <dd className="font-mono text-sm text-fg">{engine ? engineLabel(engine) : '—'}</dd>
           </dl>
         )}
       </GlassCard>

@@ -12,6 +12,7 @@ import { HumanizeScreen } from './screens/HumanizeScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { SetupWizard } from './screens/setup/SetupWizard'
 import { needsSetup } from './lib/setup'
+import { missingFilesForSettings } from './lib/engine'
 import { useTigerStatusEngine } from './lib/tiger'
 import { LEFT_COLUMN_PX } from './lib/layout'
 
@@ -41,6 +42,20 @@ const AppContent: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname])
+
+  // Once per session: setup was finished (maybe with Ollama in an older version) but the model
+  // files this version needs are not on disk, so go straight to the download step.
+  const checkedFiles = React.useRef(false)
+  React.useEffect(() => {
+    if (checkedFiles.current || needsSetup()) return
+    checkedFiles.current = true
+    void missingFilesForSettings()
+      .then(missing => {
+        if (missing.length > 0) navigate('/setup?step=download&from=missing', { replace: true })
+      })
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const currentRoute = routes.find(r => r.path === location.pathname)
   const isSetup = location.pathname === '/setup'

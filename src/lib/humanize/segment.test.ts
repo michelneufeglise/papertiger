@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocksToText, type OcrBlock } from '../ollama'
+import { blocksToText, type OcrBlock } from '../ocrParse'
 import { renderMarkdown, toView } from './render'
 import { classify, contexts, joinLines, makeBlock, segmentText, splitLead } from './segment'
 

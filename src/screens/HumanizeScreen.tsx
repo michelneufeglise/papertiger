@@ -26,6 +26,7 @@ import { addFiles, pickFiles, useFileDrop } from '../lib/addFiles'
 import type { Source, SourceInput } from '../lib/sources'
 import { ReviewPortal } from '../components/humanize/ReviewPortal'
 import { useSettings } from '../lib/settings'
+import { writerById } from '../lib/models'
 import { duplicateIds } from '../lib/humanize/duplicates'
 import { toView, renderMarkdown } from '../lib/humanize/render'
 import type { Block } from '../lib/humanize/segment'
@@ -308,7 +309,7 @@ export const HumanizeScreen: React.FC = () => {
   )
   const dupIds = useMemo(() => duplicateIds(sources), [sources])
   const dupSet = useMemo(() => new Set(dupIds), [dupIds])
-  const noWriter = settings.writerTag === null
+  const noWriter = settings.writerId === null || settings.writerSkipped
 
   const selectedValid = useMemo(() => h.selected.filter(id => doneSources.some(s => s.id === id)), [h.selected, doneSources])
   const selectedWords = useMemo(
@@ -778,7 +779,7 @@ export const HumanizeScreen: React.FC = () => {
                   <div className="min-w-0">
                     <p className="font-display text-[18px] text-fg truncate">{title}</p>
                     <p className="font-mono text-[11px] text-fg-faint truncate">
-                      {job?.model ? `via ${job.model}` : ''}
+                      {job?.model ? `via ${writerById(job.model)?.label ?? job.model}` : ''}
                     </p>
                   </div>
                 </div>

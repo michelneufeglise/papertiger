@@ -5,6 +5,7 @@ import { Sun, Moon, Monitor, type LucideIcon } from 'lucide-react'
 import { GlassCard, GlassButton, GlassInput, Chip, Tiger } from '../components/ui'
 import { useTheme, THEME_LABELS, type ThemeMode } from '../lib/theme'
 import { useSettings, updateSettings } from '../lib/settings'
+import { engineInfo, engineLabel, modelsDirInfo, revealModelsDir, shortPath, type EngineInfo } from '../lib/engine'
 import { OCR_MODELS, writerById } from '../lib/models'
 import { useVoice, setTuning, describeVoice, type VoiceTunings } from '../lib/voice'
 
@@ -43,6 +44,13 @@ export const SettingsScreen: React.FC = () => {
 
   const ocrModel = settings.ocrQuant ? OCR_MODELS[settings.ocrQuant] : null
   const writerModel = settings.writerId ? writerById(settings.writerId) : null
+
+  const [engine, setEngine] = useState<EngineInfo | null>(null)
+  const [dir, setDir] = useState<{ path: string; bytes: number } | null>(null)
+  React.useEffect(() => {
+    engineInfo().then(setEngine).catch(() => {})
+    modelsDirInfo().then(setDir).catch(() => {})
+  }, [])
 
   const reduce = useReducedMotion()
   const pop = (i: number, rot: number) => ({
@@ -115,7 +123,7 @@ export const SettingsScreen: React.FC = () => {
                   {ocrModel ? ocrModel.label : 'OCR · not set up'}
                 </p>
                 {ocrModel ? (
-                  <p className="font-mono text-xs text-fg-muted mt-1">{ocrModel.tag}</p>
+                  <p className="font-mono text-xs text-fg-muted mt-1">{ocrModel.files[0].name}</p>
                 ) : (
                   <p className="text-xs text-fg-muted mt-1">Extracts text from documents and images.</p>
                 )}
@@ -171,7 +179,7 @@ export const SettingsScreen: React.FC = () => {
                   {writerModel ? writerModel.label : 'Writer · not set'}
                 </p>
                 {writerModel ? (
-                  <p className="font-mono text-xs text-fg-muted mt-1">{writerModel.tag}</p>
+                  <p className="font-mono text-xs text-fg-muted mt-1">{writerModel.files[0].name}</p>
                 ) : (
                   <p className="text-xs text-fg-muted mt-1">
                     {settings.writerSkipped ? 'Skipped. Assists with writing suggestions and generation.' : 'Assists with writing suggestions and generation.'}
@@ -186,6 +194,26 @@ export const SettingsScreen: React.FC = () => {
                   {writerModel ? 'Change' : 'Choose'}
                 </GlassButton>
               </div>
+            </div>
+
+            <Hairline />
+
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="font-mono text-xs text-fg-muted min-w-0 truncate">
+                  <span className="uppercase tracking-[0.08em] text-fg-faint">Model files</span>
+                  {' · '}
+                  {dir ? `${(dir.bytes / 1e9).toFixed(1)} GB in ${shortPath(dir.path)}` : '…'}
+                </p>
+                <GlassButton variant="ghost" size="sm" onClick={() => void revealModelsDir().catch(() => {})}>
+                  Show in Finder
+                </GlassButton>
+              </div>
+              <p className="font-mono text-xs text-fg-muted">
+                <span className="uppercase tracking-[0.08em] text-fg-faint">Engine</span>
+                {' · '}
+                {engine ? engineLabel(engine).replace('Built in · ', '') : '…'}
+              </p>
             </div>
           </GlassCard>
         </motion.div>

@@ -4,6 +4,9 @@ use std::io::Write as _;
 use std::process::Command;
 use tauri::Manager;
 
+mod engine;
+mod models;
+
 #[derive(serde::Serialize)]
 struct HardwareInfo {
   chip: String,
@@ -167,7 +170,9 @@ fn save_app_data(app: tauri::AppHandle, name: String, contents: String) -> Resul
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  tauri::Builder::default()
+  let app = tauri::Builder::default()
+    .manage(engine::EngineState::default())
+    .manage(models::DownloadState::default())
     .plugin(tauri_plugin_dialog::init())
     .invoke_handler(tauri::generate_handler![
       hardware_info,
@@ -177,9 +182,23 @@ pub fn run() {
       load_app_data,
       save_app_data,
       convert_with_textutil,
-      save_with_textutil
+      save_with_textutil,
+      engine::engine_info,
+      engine::engine_configure,
+      engine::engine_endpoint,
+      engine::engine_stop,
+      models::model_files_status,
+      models::download_model_file,
+      models::cancel_download,
+      models::disk_free,
+      models::models_dir_info,
+      models::reveal_models_dir
     ])
     .setup(|app| {
+      if let Some(d) = engine::engine_dir_opt(app.handle()) {
+        engine::cleanup_stale(&d);
+      }
+
       if cfg!(debug_assertions) {
         app.handle().plugin(
           tauri_plugin_log::Builder::default()
@@ -204,6 +223,13 @@ pub fn run() {
 
       Ok(())
     })
-    .run(tauri::generate_context!())
-    .expect("error while running tauri application");
+    .build(tauri::generate_context!())
+    .expect("error while building tauri application");
+
+  app.run(|handle, event| {
+    if matches!(event, tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }) {
+      let dir = engine::engine_dir_opt(handle);
+      engine::shutdown(&handle.state::<engine::EngineState>(), dir.as_deref());
+    }
+  });
 }

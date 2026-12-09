@@ -1,6 +1,7 @@
 // DEV-ONLY tool (not part of the build, not in package.json).
 // Captures the README screenshots from the running Vite preview (http://localhost:1430)
-// with Playwright WebKit. Needs local Ollama with the writer + OCR models pulled.
+// with Playwright WebKit. Needs the dev preview's engine middleware plus the OCR (q8) and writer
+// (qwen-4b-q4) model files in the app's models folder; the Humanize shots also need gemma-12b-q8.
 // Usage: node design/tools/capture_screenshots.cjs [name ...]   (no names = all)
 const { webkit } = require('/Users/michelneufeglise/.npm/_npx/e41f203b7505f1fb/node_modules/playwright')
 const path = require('path')
@@ -18,9 +19,7 @@ const SETTINGS = {
   // 8-bit is what the wizard recommends on this Mac (Apple Silicon, 16 GB+); PDFs here are read
   // from their text layer, so OCR never runs during the capture.
   ocrQuant: 'q8',
-  ocrTag: 'frob/unlimited-ocr:q8_0',
   writerId: 'qwen-4b-q4',
-  writerTag: 'qwen3:4b-instruct-2507-q4_K_M',
   writerSkipped: false,
   pdfTextLayer: true,
 }
@@ -28,7 +27,7 @@ const SETTINGS = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // Humanize shots use a larger writer: qwen3 4B gets most rewrites rejected by the fact guard.
-const HUMANIZE_WRITER = { writerId: 'gemma-12b-q8', writerTag: 'gemma3:12b-it-q8_0' }
+const HUMANIZE_WRITER = { writerId: 'gemma-12b-q8' }
 
 async function newPage(browser, { theme = 'light', setupDone = true, extra = {} } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
@@ -103,8 +102,9 @@ const SHOTS = {
   },
   async wizard(b) {
     const { context, page } = await newPage(b, { setupDone: false })
-    // The browser preview cannot read the hardware, so answer the one Tauri command the
-    // wizard needs with this Mac's real values; every other command is refused.
+    // The browser preview cannot read the hardware, so answer the Tauri command `hardware_info`
+    // with this Mac's real values. The stub makes isTauri() true, so every engine command is
+    // forwarded to the dev middleware (`/__engine/<command>`), exactly like the plain browser does.
     const os = require('os')
     const hw = {
       chip: execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string']).toString().trim(),
@@ -117,25 +117,33 @@ const SHOTS = {
       window.__TAURI_INTERNALS__ = {
         metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
         transformCallback: () => 0,
-        invoke: async (cmd) => {
+        invoke: async (cmd, args) => {
           if (cmd === 'hardware_info') return hw
-          throw new Error('not available in the capture')
+          const res = await fetch('/__engine/' + cmd, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(args || {}),
+          })
+          const text = await res.text()
+          if (!res.ok) throw new Error(text)
+          return text ? JSON.parse(text) : null
         },
       }
     }, hw)
     const steps = [
       ['welcome', 'setup-welcome'],
       ['mac', 'setup-your-mac'],
-      ['ollama', 'setup-ollama'],
       ['ocr', 'setup-models'],
       ['writer', 'setup-writer'],
+      ['download', 'setup-download'],
       ['style', 'setup-preferences'],
       ['tour', 'setup-tour'],
       ['done', 'setup-done'],
     ]
     for (const [id, name] of steps) {
       await go(page, `/setup?step=${id}`)
-      if (id === 'ollama') await page.getByText(/running/i).first().waitFor({ timeout: 10000 }).catch(() => {})
+      if (id === 'mac') await page.getByText(/llama\.cpp/).first().waitFor({ timeout: 10000 }).catch(() => {})
+      if (id === 'download') await page.getByText(/Already downloaded/).first().waitFor({ timeout: 10000 }).catch(() => {})
       if (id === 'tour') {
         await page.locator('button.sketch-btn').first().hover()
         await sleep(800)
@@ -209,6 +217,13 @@ const SHOTS = {
   async settings(b) {
     const { context, page } = await newPage(b)
     await go(page, '/settings')
+    // Scroll the Models card to the top so its file names, model files and engine lines show.
+    await page.evaluate(() => {
+      const h = Array.from(document.querySelectorAll('h2')).find((x) => x.textContent.trim() === 'Models')
+      const sc = Array.from(document.querySelectorAll('*')).find((e) => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY))
+      if (h && sc) sc.scrollTop += h.getBoundingClientRect().top - sc.getBoundingClientRect().top - 40
+    })
+    await sleep(500)
     await shot(page, 'settings')
     await context.close()
   },

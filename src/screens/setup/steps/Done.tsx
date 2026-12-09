@@ -1,6 +1,7 @@
 import React from 'react'
 import { FolderOpen, MessageSquare } from 'lucide-react'
 import { GlassButton } from '../../../components/ui'
+import { modelsDirInfo, revealModelsDir, shortPath } from '../../../lib/engine'
 import { readSettings } from '../../../lib/settings'
 import { THEME_LABELS, useTheme } from '../../../lib/theme'
 import { useVoice } from '../../../lib/voice'
@@ -15,20 +16,28 @@ export const Done: React.FC = () => {
   const { mode } = useTheme()
   const voice = useVoice()
   const pdfTextLayer = readSettings().pdfTextLayer
+  const [dir, setDir] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    modelsDirInfo()
+      .then((d) => setDir(d.path))
+      .catch(() => {})
+  }, [])
 
   const rows: { id: StepId; label: string; value: string; note?: string; change: string }[] = [
     {
       id: 'ocr',
       label: 'Reading model',
       value: effectiveModel.label,
-      note: `${fmtGb(effectiveModel.residentGb)} GB in memory when in use`,
+      note: `${fmtGb(effectiveModel.downloadGb)} GB on disk · ${fmtGb(effectiveModel.residentGb)} GB in memory when in use`,
       change: 'Change OCR model',
     },
     {
       id: 'writer',
       label: 'Writer',
       value: writerModel ? writerModel.label : 'Skipped',
-      note: writerModel ? `${fmtGb(writerModel.residentGb)} GB in memory when in use` : 'Add one later in Settings',
+      note: writerModel
+        ? `${fmtGb(writerModel.downloadGb)} GB on disk · ${fmtGb(writerModel.residentGb)} GB in memory when in use`
+        : 'Add one later in Settings',
       change: 'Change writer',
     },
     {
@@ -69,6 +78,19 @@ export const Done: React.FC = () => {
             </button>
           </li>
         ))}
+        <li className="flex items-center justify-between gap-3 py-2">
+          <div className="min-w-0">
+            <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-fg-faint">Model files</p>
+            <p className="text-sm text-fg font-mono truncate">{dir ? shortPath(dir) : '…'}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void revealModelsDir().catch(() => {})}
+            className="shrink-0 text-sm text-fg underline decoration-dashed underline-offset-4 hover:bg-rose/40 px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose"
+          >
+            Show in Finder
+          </button>
+        </li>
       </ul>
 
       <WizardActions>

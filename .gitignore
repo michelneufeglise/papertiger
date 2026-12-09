@@ -24,3 +24,6 @@ src-tauri/.env
 *.njsproj
 *.sln
 *.sw?
+
+# Bundled llama.cpp engine (npm run fetch:engine)
+src-tauri/binaries/

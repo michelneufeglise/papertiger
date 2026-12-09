@@ -10,7 +10,6 @@ import { stepDef, type StepId } from './steps'
 import { Welcome } from './steps/Welcome'
 import { Privacy } from './steps/Privacy'
 import { YourMac } from './steps/YourMac'
-import { Ollama } from './steps/Ollama'
 import { OcrModel } from './steps/OcrModel'
 import { Writer } from './steps/Writer'
 import { Download } from './steps/Download'
@@ -24,7 +23,6 @@ const STEP_COMPONENTS: Record<StepId, React.FC> = {
   welcome: Welcome,
   privacy: Privacy,
   mac: YourMac,
-  ollama: Ollama,
   ocr: OcrModel,
   writer: Writer,
   download: Download,
@@ -42,13 +40,13 @@ const stepVariants = {
 }
 
 const Shell: React.FC = () => {
-  const { step, guideOverride, back, anyRowPulling, setFooterEl } = useWizard()
+  const { step, guideOverride, back, anyRowBusy, setFooterEl } = useWizard()
   const reduce = useReducedMotion()
   const bodyRef = React.useRef<HTMLDivElement>(null)
   const def = stepDef(step)
   const Step = STEP_COMPONENTS[step]
 
-  const showBack = step !== 'welcome' && !(step === 'download' && anyRowPulling)
+  const showBack = step !== 'welcome' && !(step === 'download' && anyRowBusy)
 
   return (
     <div className="flex-1 min-h-0 flex flex-col items-center px-6 pt-5 pb-4">

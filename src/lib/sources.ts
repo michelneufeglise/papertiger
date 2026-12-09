@@ -2,8 +2,9 @@ import { invoke } from '@tauri-apps/api/core'
 import * as pdfjsLib from 'pdfjs-dist'
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { isTauri } from './tauri'
-import { ocrImage, OllamaError } from './ollama'
+import { ocrImage, LlmError } from './llm'
 import { readSettings } from './settings'
+import { squarePlan } from './ocrPad'
 import { fontProfileOfDocument, pageToMarkdown, stripRunningLines, type FontProfile, type PageMarkdown } from './extract/pdfText'
 import { OCR_EXTENSIONS, TEXT_EXTENSIONS, extensionOf, extractDocument } from './extract'
 
@@ -142,9 +143,37 @@ export async function imageToPng(bytes: Uint8Array, mime: string): Promise<Sourc
   return { index: 0, pngBase64: stripPngPrefix(canvas.toDataURL('image/png')) }
 }
 
+/** Pads a PNG (base64, no prefix) to a square with white on the right and bottom. */
+export async function padPngToSquare(pngBase64: string): Promise<string> {
+  const bitmap = await createImageBitmap(new Blob([toArrayBuffer(base64ToBytes(pngBase64))], { type: 'image/png' }))
+  const plan = squarePlan(bitmap.width, bitmap.height)
+  if (plan.drawW === plan.side && plan.drawH === plan.side && plan.side === bitmap.width) {
+    bitmap.close()
+    return pngBase64
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = plan.side
+  canvas.height = plan.side
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Could not create a 2D canvas context.')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, plan.side, plan.side)
+  ctx.drawImage(bitmap, 0, 0, plan.drawW, plan.drawH)
+  bitmap.close()
+  const out = stripPngPrefix(canvas.toDataURL('image/png'))
+  canvas.width = 0
+  canvas.height = 0
+  return out
+}
+
+/** OCR one page image: pads it to a square first. */
+async function ocrPng(pngBase64: string, signal?: AbortSignal) {
+  return ocrImage(await padPngToSquare(pngBase64), signal)
+}
+
 export async function processSource(
   input: SourceInput,
-  ocrTag: string,
+  ocrAvailable: boolean,
   onUpdate: (patch: Partial<Source>) => void,
   signal?: AbortSignal,
 ): Promise<{ usedOcr: boolean }> {
@@ -163,10 +192,9 @@ export async function processSource(
       const result = await extractDocument(name, bytes, 'path' in input ? input.path : undefined, {
         ocrJpeg: async jpeg => {
           // Pages preview fallback: needs the OCR model.
-          const tag = readSettings().ocrTag
-          if (!tag) throw new Error('Pick an OCR model to read this Pages file.')
+          if (readSettings().ocrQuant === null) throw new Error('Pick an OCR model to read this Pages file.')
           const page = await imageToPng(jpeg, 'image/jpeg')
-          return (await ocrImage(tag, page.pngBase64, signal)).text
+          return (await ocrPng(page.pngBase64, signal)).text
         },
       })
       if (signal?.aborted) return { usedOcr }
@@ -187,7 +215,7 @@ export async function processSource(
 
       onUpdate({ status: 'extracting', progress: { page: 0, pages: 1 } })
       usedOcr = true
-      const result = await ocrImage(ocrTag, page.pngBase64, signal)
+      const result = await ocrPng(page.pngBase64, signal)
       if (signal?.aborted) return { usedOcr }
       onUpdate({ status: 'done', progress: { page: 1, pages: 1 }, text: result.text })
       return { usedOcr }
@@ -233,11 +261,11 @@ export async function processSource(
       }
       if (md && md.verdict === 'text') {
         slots.push({ kind: 'text', md })
-      } else if (ocrTag) {
+      } else if (ocrAvailable) {
         const png = await renderPdfPage(page)
         if (signal?.aborted) return { usedOcr }
         usedOcr = true
-        const result = await ocrImage(ocrTag, png, signal)
+        const result = await ocrPng(png, signal)
         slots.push({ kind: 'ocr', text: result.text })
       } else {
         slots.push({ kind: 'skipped' })
@@ -284,8 +312,8 @@ export async function processSource(
     return { usedOcr }
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') return { usedOcr }
-    if (e instanceof OllamaError && e.kind === 'offline') {
-      onUpdate({ status: 'error', error: 'Ollama is not running. Start it and try again.' })
+    if (e instanceof LlmError && (e.kind === 'offline' || e.kind === 'missing')) {
+      onUpdate({ status: 'error', error: e.message })
       return { usedOcr }
     }
     const message = e instanceof Error ? e.message : String(e)

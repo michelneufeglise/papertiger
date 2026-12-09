@@ -20,9 +20,9 @@ Guidance for Claude Code when working in this repository.
 ### Architecture decisions
 - **App shell:** Tauri 2. Rust is a build-time toolchain only; the shipped app is tiny with a low runtime footprint (best fit for old hardware) and gives native macOS window vibrancy for true glassmorphism.
 - **Frontend:** Vite + TypeScript + React + Tailwind. React bundles to static assets (no extra end-user runtime install).
-- **OCR runtime (later phase):** bundle `llama-server` from llama.cpp releases as a Tauri sidecar (macOS arm64 + x64 builds are published; Metal on Apple Silicon, CPU on Intel) and run Unlimited-OCR with `--mmproj`. node-llama-cpp cannot take image input yet (withcatai/node-llama-cpp#88 still open), so it is not an option for OCR. During development, talk to a locally running Ollama instead (`http://localhost:11434`).
-- **Writer LLM runtime (later phase):** node-llama-cpp or the same llama-server sidecar — no Python.
-- **DB (later phase):** SQLite (e.g. tauri-plugin-sql / better-sqlite3).
+- **OCR runtime:** a bundled `llama-server` from a pinned llama.cpp release (b13120, fetched by `npm run fetch:engine`) runs as a Tauri sidecar in router mode (macOS arm64 + x64; Metal on Apple Silicon, CPU on Intel) and serves Unlimited-OCR with `--mmproj`. No Ollama. Pages are padded to a square before OCR. node-llama-cpp cannot take image input yet (withcatai/node-llama-cpp#88 still open), so it is not an option for OCR. The browser preview talks to the same engine through the dev middleware `vite/engineDev.ts`.
+- **Writer LLM runtime:** the same bundled llama-server router (one process, models loaded on demand, writer aliases per context size; GGUF files downloaded in the setup wizard from Hugging Face, or copied from Ollama when identical). No Python, no Ollama.
+- **DB (later phase):** SQLite (e.g. tauri-plugin-sql / better-sqlite3). Until then, sources and settings persist as JSON files in the app data dir (`load_app_data` / `save_app_data`).
 
 ## Workflow (required)
 
@@ -491,3 +491,47 @@ describing what was planned and what was implemented.
 - **Note:** the Your Mac and Models shots show the capture machine (M1 Max, 64 GB), not the target MacBook Air.
 - **Verified:** every image was looked at by eye, and every `src` / `srcset` in the README exists. The README was not rendered on GitHub before pushing.
 - The older `docs/ux-v*.png` files are dev evidence and are left in place.
+
+### 2026-12-09 — Built-in model engine replaces Ollama (Opus plan, Sonnet build)
+- **Why:** the user wanted setup to install whatever is missing. They chose to bundle the engine rather than install Ollama from the wizard. Users never needed Node.js, and the wizard already downloaded models.
+- **Engine:**
+  - `scripts/fetch-engine.mjs` (`npm run fetch:engine [-- --arch arm64|x64]`) downloads the pinned llama.cpp release **b13120** and checks its sha256.
+  - It stages `src-tauri/binaries/llama-server-<triple>` and the dylibs in `binaries/lib/` (gitignored), adding the rpath `@executable_path/../Frameworks`.
+  - Tauri bundles them through `externalBin` and `bundle.macOS.frameworks`. `minimumSystemVersion` is 13.3. `beforeDevCommand` and `beforeBuildCommand` run the fetch.
+- **Rust** (`src-tauri/src/engine.rs`, `models.rs`):
+  - One `llama-server` **router** per session, started lazily. It listens on 127.0.0.1 on a free port with a random API key, from a preset INI in `<app data>/engine/`. `--models-max` is 1 under 16 GB of RAM and 2 otherwise.
+  - It runs in its own process group, which is killed on Exit. A pidfile lets the next launch kill an engine left behind by a crash.
+  - Model downloads come from Hugging Face only. They resume with Range and are checked by sha256. A byte-identical Ollama blob is cloned with `cp -c` instead.
+  - Commands: `engine_info/configure/endpoint/stop`, `model_files_status`, `download_model_file` (Channel progress), `cancel_download`, `disk_free`, `models_dir_info`, `reveal_models_dir`.
+- **Frontend:**
+  - `src/lib/ollama.ts` is gone. `engine.ts` handles the presets and transport; `llm.ts` keeps `chatStream`, `ocrImage` and `unloadModel` with their old signatures. `ocrParse.ts` and `ocrPad.ts` are new.
+  - Presets:
+    - `ocr`: `parallel 1` and DRY settings.
+    - `writer`, `writer-16k`, `writer-32k`: `parallel 1`, `sleep-idle-seconds 600`.
+    - Without `parallel 1`, llama-server splits the context over 4 slots.
+  - OCR fetches the random `media_marker` from `/props` before each call and pads pages to a square.
+  - The settings tags `ocrTag` and `writerTag` are dropped. Setup-done with missing files redirects to `/setup?step=download&from=missing`.
+  - `vite/engineDev.ts` (dev only) implements the same commands under `/__engine/*`, so the browser preview runs the real engine.
+- **Models:**
+  - OCR is `sabafallah/Unlimited-OCR-GGUF`: Q4_K_M or q8_0, with the q8_0 mmproj (0.46 GB, carries the tiling metadata).
+  - Writers: unsloth Qwen3-4B-2507, Qwen/Qwen3-8B, ggml-org Gemma 3, unsloth DeepSeek-R1 distills. Sizes and sha256 are in `models.ts`.
+- **OCR quality gate** (M1 Max, against the old Ollama output): 98.5–100% word match on normal pages. A very dense small-print page loops with every Q4 setup, and Ollama degrades on it too.
+- **Wizard:**
+  - 11 steps: the Ollama step is gone, and Your Mac shows "Model engine · Built in · llama.cpp b13120 · Metal".
+  - Download statuses: Already downloaded, Found on this Mac (copied from Ollama), x of y GB, Checking the file…, Ready, and an error with Try again (resumes). There is a free-space line.
+  - Done and Settings show the model files with Show in Finder.
+  - README, DESIGN.md and the wizard and Settings screenshots are updated.
+- **Verified:**
+  - 136 tests, build, lint and the 6 `cargo test` tests are clean.
+  - In the browser preview, against the real engine: the missing-files redirect; a real 1.1 GB download cancelled at 776 MB, then resumed and passed its sha256 check; OCR of `sample-page.pdf` through the UI with "Always use OCR" (clean text, 244 tok/s, OCR unloaded afterwards); a Draft Discussion section streamed from the source; Humanize (3 blocks in 7 s, 76 tok/s).
+  - In a `tauri build --debug` `.app` (temporary identifier `app.papertiger.test`):
+    - `llama-server` and 10 dylibs are in `Contents/MacOS` and `Contents/Frameworks`, and the engine runs with no dev library path.
+    - A chat request started the router and the writer (8K context, `parallel 1`).
+    - Quit left no engine. After a force-kill, the next launch removed the leftover router.
+- **Bug fixed during verification:** cancelling a download crashed the Vite dev server (an unhandled `ERR_STREAM_DESTROYED` on the `.part` write stream). The fix is in `engineDev.ts` only.
+- **Not verified / open:**
+  - `tauri build` refuses the placeholder identifier `com.tauri.dev`. A real identifier must be chosen before a release, and changing it moves the app data dir (models, sources).
+  - Intel: the x64 tarball wasn't fetched, and `bundle.macOS.frameworks` lists the arm64 dylib set (including `libggml-metal`). An Intel build will likely need its own list.
+  - The router's per-model child ports are unauthenticated and CORS-open on 127.0.0.1, the same as Ollama's. Only the router port needs the key.
+  - The Ollama clone path never ran (no identical blob on this Mac). No signing or notarization was done.
+  - The wizard couldn't be walked by eye in the Tauri window: the window sat behind others, so WebKit paused its animations.

@@ -195,12 +195,12 @@ The window is a rounded **desk**, and every column floats on it as its own card 
 
 Route `/setup`, in `src/screens/setup/`. It replaces the old single-file `src/screens/SetupWizard.tsx` and its 6 steps. `SetupWizard.tsx` there is now only the shell. There is no left column: the header spans the full width with the wizard card below it.
 
-**Steps** (`steps.ts`, the registry: id, chapter, label, guide line, default pose). 12 steps in 6 chapters:
+**Steps** (`steps.ts`, the registry: id, chapter, label, guide line, default pose). 11 steps in 6 chapters:
 
 | Chapter | Step id → default pose |
 | --- | --- |
 | Hello | `welcome` → waving-bye, `privacy` → proud |
-| Your Mac | `mac` → wonder, `ollama` → thinking |
+| Your Mac | `mac` → wonder |
 | Models | `ocr` → opening-book, `writer` → picking-up-pencil (optional, skippable), `download` → busy |
 | Preferences | `pdf` → focused-reading, `style` → writing-intently, `look` → cheerful |
 | Tour | `tour` → taking-notes |
@@ -210,7 +210,7 @@ Route `/setup`, in `src/screens/setup/`. It replaces the old single-file `src/sc
 
 **GuideTiger** (`GuideTiger.tsx`). A 120px `<Tiger>` beside a hand-drawn speech bubble with the step's guide line. The bubble is `aria-live="polite"`, so changes are announced. It stacks (tiger above, tail pointing up) when the wizard container is under 720px wide (container query), and sits side by side (tail pointing left) above that.
 
-**Stepper** (`Stepper.tsx`). The six chapter names across the top (current one highlighted and doodle-underlined, finished ones struck through), then a mono "Step k of 12" and one dot per step in the current chapter.
+**Stepper** (`Stepper.tsx`). The six chapter names across the top (current one highlighted and doodle-underlined, finished ones struck through), then a mono "Step k of 11" and one dot per step in the current chapter.
 
 **Footer.** Always visible below the scrolling content. Step actions are portalled in bottom-left through `<WizardActions>`. Back is shown on every step except welcome, and is hidden while a model pull is running. Only the step content scrolls (checked at 960×640).
 
@@ -222,8 +222,10 @@ Route `/setup`, in `src/screens/setup/`. It replaces the old single-file `src/sc
 - **Return-to-summary mode** (`returnToDone`): on for Done's Change buttons and for `?step=<id>&from=settings` links (Settings' OCR and writer Change buttons, and "Run setup again" opens the full wizard). `next()` then goes ocr or writer, then download, then done, skipping the rest, and the primary button reads "Back to summary". The mode clears on reaching Done.
 
 **Reactive poses.** Steps override the guide with `useGuide(stepId, {tiger, line} | null)`. The override reverts when the step changes.
-- Ollama: found → excited, not found → confused with Continue disabled. It re-checks silently every 3 s while missing, and once on entry, so starting Ollama is noticed without a click.
-- Download: busy while pulling, finished-page when every model is ready (also when all are "Already on this Mac"), erasing-mistake on an error.
+- Your Mac: lists chip, memory, macOS, cores and the built-in model engine ("Built in · llama.cpp b13120 · Metal", or CPU on Intel).
+- Download: busy while fetching, finished-page when every model is ready, focused-reading while verifying, erasing-mistake on an error. The header line shows "2.4 GB to download · 38 GB free". Row statuses: "Already downloaded" (file in the models folder), "Found on this Mac" with a note "copied from Ollama, no download" (a byte-identical Ollama file is cloned in), "x.x of y.y GB · n%", "Checking the file…", "Ready". On an error the card shows the message with Try again (resumes the partial file) and Choose again.
+- Missing files at launch: when setup is done but the files this version needs are gone, the app opens `/setup?step=download&from=missing`. That behaves like return-to-summary mode (download, then Done), and Paper Tiger says "Your models moved into papertiger itself. Let me fetch them once."
+- Done: each model row shows its size on disk and in memory, and a "Model files" row shows the folder with Show in Finder.
 - PDF text: choosing "Always use OCR" → opening-book and an OCR line; the choice is stored as `pdfTextLayer`.
 - Writing style: moving a slider flicks scribbling-fast for 1.2 s, and the preview updates live.
 - Look: choosing Night applies it at once and shows chilling.

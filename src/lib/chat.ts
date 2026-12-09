@@ -3,8 +3,8 @@ import { mockMessages, getRandomAssistantReply } from '../mock/messages'
 import { getPaper, generateSection } from './paper'
 import { getSources } from './sourcesStore'
 import { isWriterConfigured, readSettings } from './settings'
-import { chatStream, getStatus, stripThinking } from './ollama'
-import type { OllamaChatMessage } from './ollama'
+import { chatStream, getEngineStatus, stripThinking } from './llm'
+import type { ChatMessage as LlmMessage } from './llm'
 import { WRITER_NUM_CTX, writerById } from './models'
 import { setIntentProvider } from './writer'
 
@@ -117,10 +117,10 @@ async function streamAssistantReply(targetSectionId: string | undefined, wantsWr
   const settings = readSettings()
   const model = settings.writerId ? writerById(settings.writerId) : undefined
 
-  const history: OllamaChatMessage[] = state
+  const history: LlmMessage[] = state
     .slice(-HISTORY_LIMIT)
     .map(m => ({ role: m.role, content: m.content }))
-  const messages: OllamaChatMessage[] = [{ role: 'system', content: buildSystemPrompt() }, ...history]
+  const messages: LlmMessage[] = [{ role: 'system', content: buildSystemPrompt() }, ...history]
 
   const assistantId = crypto.randomUUID()
   pushMessage({ id: assistantId, role: 'assistant', content: '', timestamp: new Date(), streaming: true })
@@ -132,7 +132,7 @@ async function streamAssistantReply(targetSectionId: string | undefined, wantsWr
 
   try {
     await chatStream(
-      settings.writerTag as string,
+      settings.writerId as string,
       messages,
       (_token, full) => {
         const displayed = model?.stripThink ? stripThinking(full) : full
@@ -142,7 +142,6 @@ async function streamAssistantReply(targetSectionId: string | undefined, wantsWr
         think: model?.thinking ? false : undefined,
         numCtx: WRITER_NUM_CTX,
         temperature: 0.6,
-        keepAlive: '10m',
       },
     )
   } catch (e) {
@@ -179,10 +178,10 @@ export async function sendMessage(content: string): Promise<void> {
   const targetSectionId = wantsWriting ? pickTargetSectionId(trimmed) : undefined
 
   if (isWriterConfigured()) {
-    const online = await getStatus()
-      .then(s => s.online)
+    const ready = await getEngineStatus()
+      .then(s => s.writerReady)
       .catch(() => false)
-    if (online) {
+    if (ready) {
       // A draft request goes straight to the writer. Streaming a chat reply at the same time
       // would run two generations on the same model, which halves speed on small Macs.
       if (wantsWriting && targetSectionId) {

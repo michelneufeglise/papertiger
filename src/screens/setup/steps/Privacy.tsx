@@ -6,7 +6,7 @@ import { Heading, WizardActions } from '../parts'
 
 const POINTS: { icon: LucideIcon; title: string; body: string }[] = [
   { icon: FolderLock, title: 'Your files stay on this Mac', body: 'PDFs, images and documents are read here and never copied elsewhere.' },
-  { icon: Cpu, title: 'Models run locally', body: 'OCR and writing happen on this machine through Ollama.' },
+  { icon: Cpu, title: 'Models run locally', body: 'OCR and writing happen on this machine with the built-in engine.' },
   { icon: ShieldCheck, title: 'Nothing is uploaded or tracked', body: 'No accounts, no analytics, no cloud calls.' },
   { icon: HardDrive, title: 'Everything lives in the app data folder', body: 'Your sources, drafts and settings are stored on this Mac, and only there.' },
 ]

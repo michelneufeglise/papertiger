@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ChatMessage, ChatOptions } from '../ollama'
+import type { ChatMessage, ChatOptions } from '../llm'
 import { blockNumPredict, generate, numCtxFor, runHumanize, type HumanizeEvent } from './run'
 
 type Fake = (

@@ -1,6 +1,6 @@
 // Port of persephone/server/humanize.py `generate`, `stream_humanize` and the sizing helpers.
-// Talks to Ollama through chatStream (think:false); the model is never unloaded here.
-import { chatStream, type ChatMessage, type ChatOptions } from '../ollama'
+// Talks to the built-in engine through chatStream (think:false); the model is never unloaded here.
+import { chatStream, type ChatMessage, type ChatOptions } from '../llm'
 import { checkBlock, cleanOutput, documentNames } from './guard'
 import { detectLanguage } from './language'
 import { buildBlockMessages, RETRY_TEMPERATURE, temperature, type Strength, type Tone } from './prompts'
@@ -28,7 +28,7 @@ export function numCtxFor(promptChars: number, numPredict: number, extraTokens =
 
 export interface RunStats {
   evalCount: number
-  /** Nanoseconds spent generating, as reported by Ollama. */
+  /** Nanoseconds spent generating, as reported by the engine. */
   evalNs: number
   calls: number
   continuations: number
@@ -158,7 +158,7 @@ export async function generate(
  * Humanizes `text` block by block (see humanize.py: segment, classify, rewrite each body block
  * with neighbour context, quality-guard it, retry once at temperature 0.2, else keep the original
  * and flag it). Events stream through `onEvent`; abort `opts.signal` to cancel (resolves with
- * `cancelled: true` and whatever finished so far). Ollama errors are thrown.
+ * `cancelled: true` and whatever finished so far). Engine errors are thrown.
  */
 export async function runHumanize(
   text: string,

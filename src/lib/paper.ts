@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { mockPaperSections, mockPaperTitle } from '../mock/paper'
-import { readSettings } from './settings'
+import { isWriterConfigured } from './settings'
 import { writeSection } from './writer'
 import { suppressFinishFlash } from './tiger'
 
@@ -95,7 +95,7 @@ let isGenerating = false
 
 /**
  * Generates a section's content. Delegates to the real writer (`writeSection`,
- * streaming from Ollama) when a writer model is configured in settings; otherwise
+ * streaming from the built-in engine) when a writer model is configured in settings; otherwise
  * falls back to the mock character stream below. Only one generation runs at a
  * time — a second call while one is in flight resolves immediately without doing
  * anything.
@@ -108,7 +108,7 @@ export function generateSection(id: string, signal?: AbortSignal): Promise<void>
 
   if (signal?.aborted) return Promise.resolve()
 
-  if (readSettings().writerTag) {
+  if (isWriterConfigured()) {
     isGenerating = true
     return writeSection(id, signal).finally(() => {
       isGenerating = false

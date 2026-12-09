@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Source, SourceInput, SourceKind } from './sources'
 import { processSource } from './sources'
 import { readSettings, subscribeSettings } from './settings'
-import { unloadModel } from './ollama'
+import { unloadModel } from './llm'
 import { loadJson, saveJsonDebounced } from './storage'
 
 // External store with a cached snapshot (same pattern as settings.ts / paper.ts): `state`
@@ -175,7 +175,7 @@ export function removeSource(id: string): void {
 //
 // Kept at module scope (not in a React component) so a source keeps processing
 // even if the user navigates away from the Sources screen. Reads
-// `readSettings().ocrTag` at run time on every queue check: sources whose kind
+// `readSettings().ocrQuant` at run time on every queue check: sources whose kind
 // needs OCR (pdf/image) sit in 'queued' while no OCR model is configured and
 // are (re)started as soon as one is (via the settings subscription below).
 // Text-native documents (docx and every other non-OCR kind) don't need OCR and process
@@ -195,19 +195,18 @@ function needsOcr(kind: Source['kind']): boolean {
 
 interface RunnableSource {
   id: string
-  ocrTag: string | null
   usesOcr: boolean
 }
 
 function findRunnable(): RunnableSource | null {
-  const ocrTag = readSettings().ocrTag
+  const ocrConfigured = readSettings().ocrQuant !== null
   for (const id of processingOrder) {
     const source = state.find(s => s.id === id)
     if (!source || source.status !== 'queued') continue
     const usesOcr = needsOcr(source.kind)
     if (!usesOcr) continue // handled by startTextProcessing
-    if (!ocrTag) continue
-    return { id, ocrTag, usesOcr }
+    if (!ocrConfigured) continue
+    return { id, usesOcr }
   }
   return null
 }
@@ -224,7 +223,7 @@ function runQueue(): void {
   if (processingId) return
   const next = findRunnable()
   if (!next) return
-  void startProcessing(next.id, next.ocrTag ?? '', next.usesOcr)
+  void startProcessing(next.id, next.usesOcr)
 }
 
 const startedText = new Set<string>()
@@ -237,12 +236,12 @@ async function startTextProcessing(id: string): Promise<void> {
   }
   const controller = new AbortController()
   abortControllers[id] = controller
-  await processSource(input, '', patch => updateSource(id, patch), controller.signal)
+  await processSource(input, false, patch => updateSource(id, patch), controller.signal)
   delete abortControllers[id]
   startedText.delete(id)
 }
 
-async function startProcessing(id: string, ocrTag: string, usesOcr: boolean): Promise<void> {
+async function startProcessing(id: string, usesOcr: boolean): Promise<void> {
   const input = inputs[id]
   if (!input) {
     runQueue()
@@ -253,7 +252,7 @@ async function startProcessing(id: string, ocrTag: string, usesOcr: boolean): Pr
   const controller = new AbortController()
   abortControllers[id] = controller
 
-  const { usedOcr } = await processSource(input, ocrTag, patch => updateSource(id, patch), controller.signal)
+  const { usedOcr } = await processSource(input, true, patch => updateSource(id, patch), controller.signal)
   if (usedOcr) ocrRan = true
 
   delete abortControllers[id]
@@ -265,8 +264,7 @@ async function startProcessing(id: string, ocrTag: string, usesOcr: boolean): Pr
   } else if (usesOcr && ocrRan) {
     // The queue has drained of OCR work — free the memory for the writer.
     ocrRan = false
-    const currentTag = readSettings().ocrTag
-    if (currentTag) void unloadModel(currentTag)
+    void unloadModel('ocr')
   }
 }
 
@@ -281,5 +279,5 @@ export function cancel(id: string): void {
 }
 
 // Re-check the queue whenever settings change (in particular, when an OCR model
-// is chosen) so sources that were waiting on `ocrTag` start automatically.
+// is chosen) so sources that were waiting on an OCR model start automatically.
 subscribeSettings(() => runQueue())

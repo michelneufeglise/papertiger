@@ -4,9 +4,7 @@ import type { Quant } from './hardware'
 export interface AppSettings {
   setupDone: boolean
   ocrQuant: Quant | null
-  ocrTag: string | null
   writerId: string | null
-  writerTag: string | null
   writerSkipped: boolean
   /** Read digital PDFs from their text layer; scanned pages still go to OCR. */
   pdfTextLayer: boolean
@@ -17,9 +15,7 @@ const STORAGE_KEY = 'papertiger.settings'
 const DEFAULT_SETTINGS: AppSettings = {
   setupDone: false,
   ocrQuant: null,
-  ocrTag: null,
   writerId: null,
-  writerTag: null,
   writerSkipped: false,
   pdfTextLayer: true,
 }
@@ -30,8 +26,9 @@ const listeners = new Set<Listener>()
 function safeParse(raw: string | null): AppSettings {
   if (!raw) return { ...DEFAULT_SETTINGS }
   try {
-    const parsed = JSON.parse(raw)
-    return { ...DEFAULT_SETTINGS, ...parsed }
+    // Older versions stored Ollama tags (`ocrTag`, `writerTag`); drop them.
+    const { ocrTag: _ocrTag, writerTag: _writerTag, ...rest } = JSON.parse(raw)
+    return { ...DEFAULT_SETTINGS, ...rest }
   } catch {
     return { ...DEFAULT_SETTINGS }
   }
@@ -73,5 +70,6 @@ export function useSettings(): AppSettings {
 }
 
 export function isWriterConfigured(): boolean {
-  return readSettings().writerTag !== null
+  const s = readSettings()
+  return s.writerId !== null && !s.writerSkipped
 }

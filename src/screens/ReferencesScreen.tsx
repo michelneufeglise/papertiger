@@ -133,7 +133,7 @@ export const ReferencesScreen: React.FC = () => {
     }
   }, [selectedSource])
 
-  const needsOcrModel = settings.ocrTag === null
+  const needsOcrModel = settings.ocrQuant === null
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">

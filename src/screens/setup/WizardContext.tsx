@@ -15,6 +15,8 @@
  *   finish(dest?)       mark setup done, clear saved step, navigate to dest
  *                       (default: /settings when opened from Settings, else /references)
  *   fromSettings        true when opened with ?from=settings
+ *   fromMissing         true when opened with ?from=missing (launch found model files missing);
+ *                       behaves like return mode: download -> Done
  *
  * Guide (the speech bubble + pose above the step)
  *   useGuide(stepId, {tiger?, line?} | null)   hook: override pose/line for this step;
@@ -25,10 +27,9 @@
  *   <WizardActions>...</WizardActions> (from ./parts) portals buttons into the
  *   footer, bottom-left, always visible. <Heading> (./parts) is auto-focused.
  *
- * Machine / Ollama
+ * Machine / engine
  *   hw                  HardwareInfo | null (null while reading)
- *   ollama              OllamaStatus | null; ollamaChecking boolean
- *   checkOllamaAgain({silent?})   re-poll Ollama
+ *   engine              EngineInfo | null (built-in llama.cpp: version, arch, metal)
  *
  * OCR model
  *   recommendation      recommendQuant(hw) or null
@@ -37,12 +38,13 @@
  *
  * Writer
  *   writerRecommendation, effectiveWriterVariantId, setSelectedWriterVariantId(id)
- *   writerDecision      {id, tag, skipped} as saved; writerModel is its catalog entry
+ *   writerDecision      {id, skipped} as saved; writerModel is its catalog entry
  *   useThisWriter() / skipWriter()   persist + go next
  *
  * Download
- *   downloadRows, rowStatus, rowProgress, downloadError, allRowsReady,
- *   anyRowPulling, anyRowError, cancelDownload() (aborts and goes back to the writer step)
+ *   downloadRows        one row per model file (OCR model + projector, writer file)
+ *   rowStatus, rowProgress, downloadError, allRowsReady, anyRowBusy, anyRowError
+ *   retryDownload()     resumes after an error; cancelDownload() aborts and goes back to the writer step
  *
  * Preferences (pdfTextLayer, voice tunings, theme) are NOT here: use readSettings /
  * updateSettings, useVoice / setTuning, useTheme directly.
@@ -53,22 +55,48 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { TigerState } from '../../lib/tiger'
 import { getHardwareInfo, recommendQuant, recommendWriter, type HardwareInfo, type Quant } from '../../lib/hardware'
 import { OCR_MODELS, writerById, type OcrModel, type WriterModel } from '../../lib/models'
-import { getStatus, hasModel, pullModel, type OllamaStatus, type PullProgress } from '../../lib/ollama'
+import {
+  diskFree,
+  downloadFile,
+  engineInfo,
+  filesFor,
+  filesStatus,
+  invalidateEngine,
+  type EngineInfo,
+} from '../../lib/engine'
+import type { ModelFile } from '../../lib/models'
 import { readSettings, updateSettings } from '../../lib/settings'
 import { STEP_IDS, isStepId, type StepId } from './steps'
 
-export type RowStatus = 'pending' | 'checking' | 'have' | 'pulling' | 'ready' | 'error'
+/**
+ * have: already in the models folder. reuse: a byte-identical Ollama file is on this Mac and will
+ * be cloned (no download). ready: fetched or cloned during this run.
+ */
+export type RowStatus = 'pending' | 'checking' | 'have' | 'reuse' | 'downloading' | 'verifying' | 'ready' | 'error'
 
 export interface DownloadRow {
-  key: 'ocr' | 'writer'
+  /** File name; unique. */
+  key: string
+  group: 'ocr' | 'writer'
+  /** The model this file belongs to, e.g. 'Unlimited-OCR · 4-bit'. */
   label: string
-  tag: string
-  downloadGb: number
+  /** 'Model' or 'Vision projector' for OCR; 'Model' for writers. */
+  part: string
+  file: ModelFile
+}
+
+export interface RowProgress {
+  received: number
+  total: number
+}
+
+export interface DownloadPlan {
+  needed: number
+  free: number | null
 }
 
 export interface WriterDecision {
   id: string | null
-  tag: string | null
   skipped: boolean
 }
 
@@ -110,6 +138,7 @@ export interface WizardValue {
   goTo: (id: StepId, opts?: { returnToDone?: boolean }) => void
   finish: (dest?: string) => void
   fromSettings: boolean
+  fromMissing: boolean
   returnToDone: boolean
 
   guideOverride: GuideOverride | null
@@ -119,9 +148,7 @@ export interface WizardValue {
   setFooterEl: (el: HTMLElement | null) => void
 
   hw: HardwareInfo | null
-  ollama: OllamaStatus | null
-  ollamaChecking: boolean
-  checkOllamaAgain: (opts?: { silent?: boolean }) => Promise<void>
+  engine: EngineInfo | null
 
   recommendation: ReturnType<typeof recommendQuant> | null
   effectiveQuant: Quant
@@ -139,11 +166,14 @@ export interface WizardValue {
 
   downloadRows: DownloadRow[]
   rowStatus: Record<string, RowStatus>
-  rowProgress: Record<string, PullProgress | null>
+  rowProgress: Record<string, RowProgress | null>
   downloadError: string | null
+  /** Bytes still to fetch and free disk space (null when unknown); null until checked. */
+  downloadPlan: DownloadPlan | null
   allRowsReady: boolean
-  anyRowPulling: boolean
+  anyRowBusy: boolean
   anyRowError: boolean
+  retryDownload: () => void
   cancelDownload: () => void
 }
 
@@ -172,10 +202,12 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const fromSettings = searchParams.get('from') === 'settings'
+  const fromMissing = searchParams.get('from') === 'missing'
 
   const [step, setStep] = React.useState<StepId>(() => {
     const param = searchParams.get('step')
     if (isStepId(param)) return param
+    if (fromMissing) return 'download'
     if (fromSettings) return 'welcome'
     return readSavedStep() ?? 'welcome'
   })
@@ -189,7 +221,7 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [step])
 
   const [returnToDone, setReturnToDone] = React.useState<boolean>(
-    () => fromSettings && isStepId(searchParams.get('step')) && searchParams.get('step') !== 'done',
+    () => (fromSettings || fromMissing) && isStepId(searchParams.get('step')) && searchParams.get('step') !== 'done',
   )
   const returnRef = React.useRef(returnToDone)
   const setReturn = React.useCallback((on: boolean) => {
@@ -242,19 +274,20 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [])
 
   const [hw, setHw] = React.useState<HardwareInfo | null>(null)
-  const [ollama, setOllama] = React.useState<OllamaStatus | null>(null)
-  const [ollamaChecking, setOllamaChecking] = React.useState(true)
+  const [engine, setEngine] = React.useState<EngineInfo | null>(null)
 
   const [selectedQuant, setSelectedQuant] = React.useState<Quant | null>(() => readSettings().ocrQuant)
   const [selectedWriterVariantId, setSelectedWriterVariantId] = React.useState<string | null>(() => readSettings().writerId)
   const [writerDecision, setWriterDecision] = React.useState<WriterDecision>(() => {
     const s = readSettings()
-    return { id: s.writerId, tag: s.writerTag, skipped: s.writerSkipped }
+    return { id: s.writerId, skipped: s.writerSkipped }
   })
 
   const [rowStatus, setRowStatus] = React.useState<Record<string, RowStatus>>({})
-  const [rowProgress, setRowProgress] = React.useState<Record<string, PullProgress | null>>({})
+  const [rowProgress, setRowProgress] = React.useState<Record<string, RowProgress | null>>({})
   const [downloadError, setDownloadError] = React.useState<string | null>(null)
+  const [downloadPlan, setDownloadPlan] = React.useState<DownloadPlan | null>(null)
+  const [downloadRun, setDownloadRun] = React.useState(0)
   const abortControllerRef = React.useRef<AbortController | null>(null)
 
   const recommendation = hw ? recommendQuant(hw) : null
@@ -265,40 +298,29 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const effectiveWriterVariantId = selectedWriterVariantId ?? writerRecommendation?.id ?? null
   const writerModel = writerDecision.id ? writerById(writerDecision.id) : undefined
 
-  // Hardware + Ollama status once, as soon as the wizard mounts (steps can be entered directly).
+  // Hardware + engine info once, as soon as the wizard mounts (steps can be entered directly).
   React.useEffect(() => {
     let cancelled = false
     getHardwareInfo().then((info) => {
       if (!cancelled) setHw(info)
     })
-    getStatus().then((status) => {
-      if (!cancelled) {
-        setOllama(status)
-        setOllamaChecking(false)
-      }
-    })
+    engineInfo()
+      .then((info) => {
+        if (!cancelled) setEngine(info)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [])
 
-  const checkOllamaAgain = React.useCallback(async (opts?: { silent?: boolean }) => {
-    if (!opts?.silent) setOllamaChecking(true)
-    try {
-      const status = await getStatus()
-      setOllama(status)
-    } finally {
-      if (!opts?.silent) setOllamaChecking(false)
-    }
-  }, [])
-
   const selectQuant = (quant: Quant) => {
     setSelectedQuant(quant)
-    updateSettings({ ocrQuant: quant, ocrTag: OCR_MODELS[quant].tag })
+    updateSettings({ ocrQuant: quant })
   }
 
   const confirmOcr = () => {
-    updateSettings({ ocrQuant: effectiveQuant, ocrTag: effectiveModel.tag })
+    updateSettings({ ocrQuant: effectiveQuant })
     next()
   }
 
@@ -306,82 +328,124 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!effectiveWriterVariantId) return
     const model = writerById(effectiveWriterVariantId)
     if (!model) return
-    updateSettings({ writerId: model.id, writerTag: model.tag, writerSkipped: false })
-    setWriterDecision({ id: model.id, tag: model.tag, skipped: false })
+    updateSettings({ writerId: model.id, writerSkipped: false })
+    setWriterDecision({ id: model.id, skipped: false })
     next()
   }
 
   const skipWriter = () => {
-    updateSettings({ writerId: null, writerTag: null, writerSkipped: true })
-    setWriterDecision({ id: null, tag: null, skipped: true })
+    updateSettings({ writerId: null, writerSkipped: true })
+    setWriterDecision({ id: null, skipped: true })
     next()
   }
 
   const downloadRows = React.useMemo<DownloadRow[]>(() => {
-    const rows: DownloadRow[] = [
-      { key: 'ocr', label: effectiveModel.label, tag: effectiveModel.tag, downloadGb: effectiveModel.downloadGb },
-    ]
-    if (writerDecision.tag && writerModel) {
-      rows.push({ key: 'writer', label: writerModel.label, tag: writerDecision.tag, downloadGb: writerModel.downloadGb })
+    const rows: DownloadRow[] = effectiveModel.files.map((file, i) => ({
+      key: file.name,
+      group: 'ocr',
+      label: effectiveModel.label,
+      part: i === 0 ? 'Model' : 'Vision projector',
+      file,
+    }))
+    if (writerModel && !writerDecision.skipped) {
+      for (const file of filesFor({ ocrQuant: null, writerId: writerModel.id })) {
+        rows.push({ key: file.name, group: 'writer', label: writerModel.label, part: 'Model', file })
+      }
     }
     return rows
-  }, [effectiveModel, writerDecision.tag, writerModel])
+  }, [effectiveModel, writerModel, writerDecision.skipped])
 
-  // Download step: pull rows sequentially (OCR, then writer if chosen).
+  // Download step: check what is on disk, check free space, then fetch the rest one file at a time.
   const downloading = step === 'download'
   React.useEffect(() => {
     if (!downloading) return
     let cancelled = false
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+    const setStatus = (key: string, status: RowStatus) => setRowStatus((s) => ({ ...s, [key]: status }))
 
     async function run() {
       setDownloadError(null)
+      for (const row of downloadRows) setStatus(row.key, 'checking')
+
+      let states: Awaited<ReturnType<typeof filesStatus>>
+      try {
+        states = await filesStatus(downloadRows.map((r) => r.file))
+      } catch (e) {
+        if (cancelled) return
+        for (const row of downloadRows) setStatus(row.key, 'error')
+        setDownloadError(e instanceof Error ? e.message : String(e))
+        return
+      }
+      if (cancelled) return
+      const stateOf = new Map(states.map((s) => [s.name, s]))
+
+      // Bytes still to fetch: missing files in full, partial files for the remainder; clones are free.
+      let needed = 0
       for (const row of downloadRows) {
+        const st = stateOf.get(row.key)
+        if (st?.state === 'missing' || !st) needed += row.file.size
+        else if (st.state === 'partial') needed += Math.max(0, row.file.size - st.bytes)
+      }
+      for (const row of downloadRows) {
+        const st = stateOf.get(row.key)?.state
+        setStatus(row.key, st === 'present' ? 'have' : st === 'ollama' ? 'reuse' : 'pending')
+      }
+      let free: number | null = null
+      try {
+        free = await diskFree()
+      } catch {
+        // Free space unknown: try anyway.
+      }
+      if (cancelled) return
+      setDownloadPlan({ needed, free })
+      if (needed > 0 && free !== null && free < needed) {
+        const first = downloadRows.find((r) => stateOf.get(r.key)?.state !== 'present')
+        if (first) setStatus(first.key, 'error')
+        setDownloadError(`Needs ${(needed / 1e9).toFixed(1)} GB of free space, but only ${(free / 1e9).toFixed(1)} GB is free.`)
+        return
+      }
+
+      for (const row of downloadRows) {
+        const st = stateOf.get(row.key)?.state
+        if (st === 'present') continue
         if (cancelled) return
-        setRowStatus((s) => ({ ...s, [row.key]: 'checking' }))
-
-        let already = false
-        try {
-          already = await hasModel(row.tag)
-        } catch {
-          already = false
-        }
-        if (cancelled) return
-
-        if (already) {
-          setRowStatus((s) => ({ ...s, [row.key]: 'have' }))
-          continue
-        }
-
-        setRowStatus((s) => ({ ...s, [row.key]: 'pulling' }))
+        setStatus(row.key, st === 'ollama' ? 'reuse' : 'downloading')
         setRowProgress((p) => ({ ...p, [row.key]: null }))
-        const controller = new AbortController()
-        abortControllerRef.current = controller
         try {
-          await pullModel(
-            row.tag,
-            (p) => {
-              if (!cancelled) setRowProgress((prev) => ({ ...prev, [row.key]: p }))
+          await downloadFile(
+            row.file,
+            (ev) => {
+              if (cancelled) return
+              if (ev.phase === 'downloading') setStatus(row.key, 'downloading')
+              else if (ev.phase === 'verifying') setStatus(row.key, 'verifying')
+              setRowProgress((p) => ({ ...p, [row.key]: { received: ev.received, total: ev.total } }))
             },
             controller.signal,
           )
           if (cancelled) return
-          setRowStatus((s) => ({ ...s, [row.key]: 'ready' }))
+          setStatus(row.key, 'ready')
         } catch (e) {
           if (cancelled) return
           if (e instanceof DOMException && e.name === 'AbortError') return
-          setRowStatus((s) => ({ ...s, [row.key]: 'error' }))
+          setStatus(row.key, 'error')
           setDownloadError(e instanceof Error ? e.message : String(e))
           return
         }
       }
+      // New files are on disk: let the engine pick up the preset on next use.
+      invalidateEngine()
     }
 
-    run()
+    void run()
     return () => {
       cancelled = true
+      controller.abort()
     }
     // downloadRows is memoized and only changes through explicit choices on earlier steps.
-  }, [downloading, downloadRows])
+  }, [downloading, downloadRows, downloadRun])
+
+  const retryDownload = () => setDownloadRun((n) => n + 1)
 
   const cancelDownload = () => {
     abortControllerRef.current?.abort()
@@ -389,7 +453,7 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }
 
   const finish = (dest?: string) => {
-    updateSettings({ setupDone: true, ocrQuant: effectiveQuant, ocrTag: effectiveModel.tag })
+    updateSettings({ setupDone: true, ocrQuant: effectiveQuant })
     clearSavedStep()
     setReturn(false)
     navigate(dest ?? (fromSettings ? '/settings' : '/references'))
@@ -399,8 +463,11 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const s = rowStatus[r.key]
     return s === 'have' || s === 'ready'
   })
-  const anyRowPulling = downloadRows.some((r) => rowStatus[r.key] === 'pulling')
   const anyRowError = downloadRows.some((r) => rowStatus[r.key] === 'error')
+  const anyRowBusy = downloadRows.some((r) => {
+    const s = rowStatus[r.key]
+    return s === 'downloading' || s === 'verifying' || (s === 'reuse' && !anyRowError)
+  })
 
   const value: WizardValue = {
     step,
@@ -410,15 +477,14 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     goTo,
     finish,
     fromSettings,
+    fromMissing,
     returnToDone,
     guideOverride: guides[step] ?? null,
     setGuide,
     footerEl,
     setFooterEl,
     hw,
-    ollama,
-    ollamaChecking,
-    checkOllamaAgain,
+    engine,
     recommendation,
     effectiveQuant,
     effectiveModel,
@@ -435,9 +501,11 @@ export const WizardProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     rowStatus,
     rowProgress,
     downloadError,
+    downloadPlan,
     allRowsReady,
-    anyRowPulling,
+    anyRowBusy,
     anyRowError,
+    retryDownload,
     cancelDownload,
   }
 

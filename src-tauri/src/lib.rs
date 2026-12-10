@@ -5,6 +5,7 @@ use std::process::Command;
 use tauri::Manager;
 
 mod engine;
+mod migrate;
 mod models;
 
 #[derive(serde::Serialize)]
@@ -195,6 +196,7 @@ pub fn run() {
       models::reveal_models_dir
     ])
     .setup(|app| {
+      migrate::migrate_legacy_data_dir(app.handle());
       if let Some(d) = engine::engine_dir_opt(app.handle()) {
         engine::cleanup_stale(&d);
       }

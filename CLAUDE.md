@@ -530,8 +530,25 @@ describing what was planned and what was implemented.
     - Quit left no engine. After a force-kill, the next launch removed the leftover router.
 - **Bug fixed during verification:** cancelling a download crashed the Vite dev server (an unhandled `ERR_STREAM_DESTROYED` on the `.part` write stream). The fix is in `engineDev.ts` only.
 - **Not verified / open:**
-  - `tauri build` refuses the placeholder identifier `com.tauri.dev`. A real identifier must be chosen before a release, and changing it moves the app data dir (models, sources).
+  - ~~`tauri build` refuses the placeholder identifier `com.tauri.dev`~~ Resolved: the identifier is now `app.papertiger` (see the 2026-12-09 entry).
   - Intel: the x64 tarball wasn't fetched, and `bundle.macOS.frameworks` lists the arm64 dylib set (including `libggml-metal`). An Intel build will likely need its own list.
   - The router's per-model child ports are unauthenticated and CORS-open on 127.0.0.1, the same as Ollama's. Only the router port needs the key.
   - The Ollama clone path never ran (no identical blob on this Mac). No signing or notarization was done.
   - The wizard couldn't be walked by eye in the Tauri window: the window sat behind others, so WebKit paused its animations.
+
+### 2026-12-09 — Bundle identifier app.papertiger (Opus plan, Sonnet build)
+- **Identifier:** `src-tauri/tauri.conf.json` now has `app.papertiger` (was the placeholder `com.tauri.dev`, which `tauri build` refuses). The identifier names the app data folder, so it moved from `~/Library/Application Support/com.tauri.dev` to `.../app.papertiger`.
+- **One-time data move** (`src-tauri/src/migrate.rs`, `migrate_dirs(old, new)`; called first in the `lib.rs` setup, before `engine::cleanup_stale`):
+  - Old folder missing: nothing.
+  - Old exists, new missing: the whole folder is renamed (instant, same volume).
+  - Both exist: only `models/*.gguf` and `*.gguf.part` that are absent in new, plus `sources.json` if absent, are renamed across. The rest stays, and nothing is overwritten.
+  - Errors are logged and never block startup. 3 unit tests on temp dirs (missing, rename, merge without overwrite).
+- **Dev middleware:** `vite/engineDev.ts` reads the identifier from `src-tauri/tauri.conf.json` (fallback `app.papertiger`) and runs the same move lazily before the first `/__engine/*` command, so the browser preview finds the models even if it starts before the app.
+- **Screenshots:** `docs/screenshots/settings.jpg` and `setup-done.jpg` re-captured (they show the models path); the other wizard shots were unchanged and restored.
+- **Verified:** `cargo test` (9 + 3 migrate), `cargo build` with no warnings, lint, `tsc -p tsconfig.node.json`, build and 136 tests are clean. Live in the preview: `models_dir_info` returned `.../app.papertiger/models`; the whole folder was renamed (models, `sources.json`, `engine`, `engine-dev`) and `com.tauri.dev` no longer exists.
+- **Verified:**
+  - `tauri build --debug --bundles app` now succeeds without an identifier override. Its Info.plist has `CFBundleIdentifier` `app.papertiger`, and the minimum macOS is 13.3.
+  - The live move was done by the dev middleware (whole-folder rename). The models, the `sources.json` and engine folders, and a partial Gemma 3 12B download all came across, and `com.tauri.dev` is gone.
+  - Settings in the preview shows "12.2 GB in ~/Library/Application Support/app.papertiger/models".
+  - `npm run tauri dev` starts with the new identifier.
+  - The Rust move path is covered only by its 3 unit tests: on this Mac the middleware moved the folder first.

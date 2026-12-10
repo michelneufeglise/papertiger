@@ -125,11 +125,63 @@ function buildPreset(models: ModelSpec[], dir: string): string {
 
 // --- paths ---------------------------------------------------------------
 
-const APP_DATA = path.join(os.homedir(), 'Library', 'Application Support', 'com.tauri.dev')
+function readIdentifier(): string {
+  try {
+    const conf = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src-tauri', 'tauri.conf.json'), 'utf8')) as {
+      identifier?: unknown
+    }
+    if (typeof conf.identifier === 'string' && /^[A-Za-z0-9._-]+$/.test(conf.identifier)) return conf.identifier
+  } catch {
+    // fall through to the default
+  }
+  return 'app.papertiger'
+}
+
+const APP_SUPPORT = path.join(os.homedir(), 'Library', 'Application Support')
+const APP_DATA = path.join(APP_SUPPORT, readIdentifier())
+const LEGACY_APP_DATA = path.join(APP_SUPPORT, 'com.tauri.dev')
 const MODELS_DIR = path.join(APP_DATA, 'models')
 const ENGINE_DIR = path.join(APP_DATA, 'engine-dev')
 
 let root = process.cwd()
+
+// One-time move from the old placeholder identifier folder (same rules as src-tauri/src/migrate.rs).
+let migrated = false
+function migrateLegacyDataDir(): void {
+  if (migrated) return
+  migrated = true
+  try {
+    if (!fs.statSync(LEGACY_APP_DATA, { throwIfNoEntry: false })?.isDirectory()) return
+    if (!fs.existsSync(APP_DATA)) {
+      fs.mkdirSync(path.dirname(APP_DATA), { recursive: true })
+      fs.renameSync(LEGACY_APP_DATA, APP_DATA)
+      return
+    }
+    const moveIfAbsent = (from: string, to: string) => {
+      try {
+        if (!fs.existsSync(to)) fs.renameSync(from, to)
+      } catch {
+        // skip this file
+      }
+    }
+    const oldModels = path.join(LEGACY_APP_DATA, 'models')
+    if (fs.statSync(oldModels, { throwIfNoEntry: false })?.isDirectory()) {
+      const newModels = path.join(APP_DATA, 'models')
+      fs.mkdirSync(newModels, { recursive: true })
+      for (const name of fs.readdirSync(oldModels)) {
+        if (!name.endsWith('.gguf') && !name.endsWith('.gguf.part')) continue
+        const from = path.join(oldModels, name)
+        if (fs.statSync(from, { throwIfNoEntry: false })?.isFile()) moveIfAbsent(from, path.join(newModels, name))
+      }
+    }
+    const oldSources = path.join(LEGACY_APP_DATA, 'sources.json')
+    if (fs.statSync(oldSources, { throwIfNoEntry: false })?.isFile()) {
+      moveIfAbsent(oldSources, path.join(APP_DATA, 'sources.json'))
+    }
+  } catch {
+    // never block the dev server
+  }
+}
 
 function sidecarPath(): string {
   const triple = process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin'
@@ -648,6 +700,7 @@ export function engineDev(): Plugin {
         const command = (req.url ?? '').replace(/^\//, '').split('?')[0]
         void (async () => {
           try {
+            migrateLegacyDataDir()
             await handle(command, await readJson(req), res)
           } catch (e) {
             try {

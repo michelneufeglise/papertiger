@@ -28,6 +28,59 @@
 
 The models run on your Mac with a built-in engine ([llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server`, bundled in the app). There is nothing else to install. Your files stay on your Mac and nothing is uploaded. The one-time model download in the setup wizard is the only time Paper Tiger uses the network.
 
+## Install
+
+These steps are for anyone installing Paper Tiger from the `.dmg` file, on an Apple Silicon or an Intel Mac.
+
+### 1. Check your Mac
+
+Open the Apple menu → **About This Mac**.
+
+- **macOS** must be 13.3 (Ventura) or later.
+- **Chip:** both work. "Apple M1" or newer uses the graphics chip and is fast. An **Intel** processor runs everything on the processor: it works, but it is slower (see [On an Intel Mac](#on-an-intel-mac)).
+- **Free space:** about 6 GB for the app and its models. Check it under System Settings → General → Storage.
+
+### 2. Copy the app
+
+1. Get `papertiger_<version>_universal.dmg` onto the Mac, by AirDrop, a USB stick or a download.
+2. Double-click the `.dmg`. A window opens with Paper Tiger and an Applications folder.
+3. Drag **papertiger** onto **Applications**.
+4. Eject the disk image (the eject button next to "papertiger" in Finder's sidebar). You can delete the `.dmg` afterwards.
+
+### 3. Open it the first time
+
+Paper Tiger isn't notarized by Apple yet, so macOS stops the first launch with a warning. This is expected and only happens once.
+
+- **macOS 14 (Sonoma) or earlier:** in Applications, Control-click (or right-click) **papertiger** and choose **Open**, then click **Open** in the warning.
+- **macOS 15 (Sequoia) or later:** double-click **papertiger** and click **Done** in the warning. Then open System Settings → **Privacy & Security**, scroll down to the message about papertiger and click **Open Anyway**. Confirm with your password or Touch ID.
+
+After that, papertiger opens like any other app. You can keep it in the Dock: right-click its Dock icon → Options → Keep in Dock.
+
+### 4. Run setup
+
+Paper Tiger walks you through setup the first time. It takes about five minutes plus the downloads.
+
+1. **Your Mac**: it reads your chip and memory and recommends models that fit.
+2. **Models**: keep the recommended ones unless you have a reason not to. Setup downloads them once from Hugging Face and checks each file. This is the only step that needs internet; on an Intel Mac with 8 GB it is about 3.5 GB in total.
+3. **Preferences, Tour, Done**: choose how PDFs are read, your writing style and the look, then you're in.
+
+Keep the Mac awake and on power while the models download. If the download stops, open Paper Tiger again: it resumes where it stopped.
+
+### On an Intel Mac
+
+Everything works, just slower, because the models run on the processor.
+
+- PDFs that contain text (most papers you download) are read instantly.
+- Scanned pages and photos take about 2–3 minutes each.
+- Writing a Draft section takes a few minutes. Draft shows "reading the sources… 0:42" while it prepares, then the words appear.
+- Plug in the charger and close other heavy apps while it writes. A fanless MacBook Air slows down when it gets warm.
+- Setup recommends the small Qwen3 1.7B writer. You can switch to Qwen3 4B in Settings for richer writing if you don't mind waiting about twice as long.
+
+### Updating and removing
+
+- **Update:** drag the new papertiger onto Applications and choose Replace. Your models, sources and settings are kept.
+- **Remove:** delete papertiger from Applications, then delete the folder `~/Library/Application Support/app.papertiger` (Finder → Go → Go to Folder…). That folder holds the models, so this frees several GB.
+
 ## Guided setup
 
 On first launch an 11-step wizard, in 6 chapters, walks you through everything. Paper Tiger guides each step, reads your Mac's chip and memory, recommends models that fit, and downloads them. You can run it again any time from Settings.
@@ -168,10 +221,6 @@ npm run build:mac
 
 The DMG lands in `dist-release/papertiger_<version>_universal.dmg`.
 
-## Installing
-
-The app isn't notarized. On first launch macOS blocks it: open System Settings → Privacy & Security, scroll to the message about Paper Tiger and click Open Anyway.
-
 ## Status
 
-Work in progress. Paper Tiger is not yet packaged as a signed `.dmg`.
+Work in progress. Paper Tiger ships as a universal `.dmg` that isn't signed or notarized yet, so the first launch needs the steps in [Install](#install).

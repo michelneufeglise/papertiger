@@ -572,3 +572,13 @@ describing what was planned and what was implemented.
   - The DMG's app launched with `arch -x86_64` (vmmap: "X86-64 (translated)"). Your Mac showed "llama.cpp b13120 · CPU" plus the Intel note. The later wizard steps didn't render in the background window (rAF throttling).
   - The DMG's x86_64 `llama-server` served the 1.7B model under Rosetta and answered a chat request (35 tok/s prompt, 16 tok/s generation on the M1 Max; not representative of an i5).
   - **Not verified:** real speed and heat on a 2018/2019 Intel MacBook Air.
+
+### 2026-12-10 — README install steps
+- README has a new **Install** section (before Guided setup) for people installing from the universal `.dmg`:
+  - check the Mac (macOS 13.3+, chip, about 6 GB free);
+  - drag the app to Applications;
+  - first launch of the un-notarized app: Control-click → Open on macOS 14 and earlier, Privacy & Security → Open Anyway on macOS 15+;
+  - run setup (one-time downloads, about 3.5 GB on an 8 GB Intel Mac; downloads resume);
+  - what to expect on an Intel Mac;
+  - updating and removing (`~/Library/Application Support/app.papertiger`).
+- The old one-line "Installing" note was removed, and Status now says the DMG is universal but unsigned.

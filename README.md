@@ -119,10 +119,10 @@ Every screen has a dark Night theme, with each tiger on a cream sticker.
   - 4-bit (Q4_K_M): 2.4 GB to download, about 4 GB in memory. This is the default for 8 GB Macs and Intel Macs.
   - 8-bit (q8_0): 3.6 GB to download, about 5 GB in memory. For Apple Silicon with 16 GB or more.
 - **Writer model (optional).** Each as Q4_K_M or Q8_0, offered by what fits in your memory (download size):
-  - Qwen 3 4B (2.5 / 4.3 GB) and 8B (5.0 / 8.7 GB)
+  - Qwen 3 1.7B (1.1 / 1.8 GB), 4B (2.5 / 4.3 GB) and 8B (5.0 / 8.7 GB)
   - Gemma 3 4B (2.5 / 4.1 GB) and 12B (7.3 / 12.5 GB)
   - DeepSeek-R1 1.5B (1.1 / 1.9 GB) and 8B (5.0 / 8.7 GB)
-- Intel Macs run on the CPU only and are slow.
+- **Intel Macs** are supported, but run on the CPU only and are slow. Setup recommends Qwen3 1.7B there (about 8–10 words a second); a section takes a few minutes and a scanned page 2–3 minutes.
 
 ## Run from source
 
@@ -151,6 +151,26 @@ npm run build
 ```
 
 Built with Tauri 2, React, TypeScript, Tailwind v4 and Vite.
+
+## Build the DMG
+
+One universal DMG runs natively on Apple Silicon and Intel Macs. The app picks Metal or CPU settings at run time.
+
+```bash
+rustup target add x86_64-apple-darwin
+```
+
+Run that once. Then:
+
+```bash
+npm run build:mac
+```
+
+The DMG lands in `dist-release/papertiger_<version>_universal.dmg`.
+
+## Installing
+
+The app isn't notarized. On first launch macOS blocks it: open System Settings → Privacy & Security, scroll to the message about Paper Tiger and click Open Anyway.
 
 ## Status
 

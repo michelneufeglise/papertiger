@@ -63,11 +63,11 @@ export function writerFit(model: WriterModel, hw: HardwareInfo): WriterFit
 //   residentGb <= ram - 3           → 'fits',  note ''
 //   residentGb <= ram - 1.5         → 'tight', note 'Tight on {ram} GB: close other apps.'
 //   else                            → 'no',    note 'Needs about {ceil(residentGb+3)} GB of memory.'
-// Intel (not appleSilicon): any model that fits gets note 'CPU only on Intel: expect a few words per second.'
+// Intel (not appleSilicon): any model that fits gets a speed note: 1.7B 'CPU only: about 8–10 words a second.', 4B 'CPU only: about 4 words a second.', larger 'CPU only: very slow on this Mac.'
 // (override the empty note; keep the fit value).
 export function recommendWriter(hw: HardwareInfo): { id: string; reason: string }
-// Among Qwen models with fit 'fits', pick the highest quality. Intel → 'qwen-4b-q4' regardless (if it fits) with reason
-// 'Intel Mac: the 4B model keeps writing responsive on the CPU.'; Apple Silicon reasons:
+// Among Qwen models with fit 'fits', pick the highest quality. Intel → 'qwen-1.7b-q4' with reason
+// 'Intel Mac: the 1.7B model writes about twice as fast on the processor. Pick 4B for richer writing if you don't mind waiting.'; Apple Silicon reasons:
 //   8B Q8 → 'Apple Silicon with {ram} GB: room for the full-quality 8B model.'
 //   8B Q4 → '{ram} GB: the 8B model at 4-bit is the best balance of quality and memory.'
 //   4B Q8/Q4 → '{ram} GB: the 4B model keeps memory free for OCR and the app.'

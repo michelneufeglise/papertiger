@@ -38,6 +38,13 @@ export const YourMac: React.FC = () => {
         )}
       </GlassCard>
 
+      {hw && hw.source === 'tauri' && !hw.appleSilicon && (
+        <p className="mt-4 text-sm text-fg-muted">
+          This Mac runs the models on its processor. Digital PDFs are read instantly; writing a section takes a few
+          minutes, and scanned pages 2–3 minutes each.
+        </p>
+      )}
+
       <WizardActions>
         <GlassButton variant="primary" size="lg" onClick={next}>
           {returnToDone ? 'Back to summary' : 'Continue'}

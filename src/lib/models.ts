@@ -112,7 +112,9 @@ function writer(spec: WriterSpec): WriterModel {
 }
 
 export const WRITER_MODELS: WriterModel[] = [
-  // Qwen 3 (instruct 2507 for 4B; 8B is the hybrid thinking model → enable_thinking:false)
+  // Qwen 3 (1.7B and 8B are hybrid thinking models, instruct 2507 for 4B → enable_thinking:false)
+  writer({ id: 'qwen-1.7b-q4', family: 'qwen', label: 'Qwen3 1.7B · Q4', params: '1.7B', quant: 'q4', thinking: true, stripThink: true, quality: 3, repo: 'unsloth/Qwen3-1.7B-GGUF', file: 'Qwen3-1.7B-Q4_K_M.gguf', size: 1107409472, sha256: 'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897' }),
+  writer({ id: 'qwen-1.7b-q8', family: 'qwen', label: 'Qwen3 1.7B · Q8', params: '1.7B', quant: 'q8', thinking: true, stripThink: true, quality: 4, repo: 'unsloth/Qwen3-1.7B-GGUF', file: 'Qwen3-1.7B-Q8_0.gguf', size: 1834426944, sha256: '0becaa825564295d82e9af4d008bca5f8b7f5f73bf1c6a0b58f7c53ef26b47fd' }),
   writer({ id: 'qwen-4b-q4', family: 'qwen', label: 'Qwen3 4B · Q4', params: '4B', quant: 'q4', thinking: false, stripThink: false, quality: 5, repo: 'unsloth/Qwen3-4B-Instruct-2507-GGUF', file: 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf', size: 2497281120, sha256: '3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597' }),
   writer({ id: 'qwen-4b-q8', family: 'qwen', label: 'Qwen3 4B · Q8', params: '4B', quant: 'q8', thinking: false, stripThink: false, quality: 6, repo: 'unsloth/Qwen3-4B-Instruct-2507-GGUF', file: 'Qwen3-4B-Instruct-2507-Q8_0.gguf', size: 4280405600, sha256: '391c1e410fd9f4cf2de2b510273b56a84c19ce18f4fa3bfb3774031dac4ef068' }),
   writer({ id: 'qwen-8b-q4', family: 'qwen', label: 'Qwen3 8B · Q4', params: '8B', quant: 'q4', thinking: true, stripThink: true, quality: 7, repo: 'Qwen/Qwen3-8B-GGUF', file: 'Qwen3-8B-Q4_K_M.gguf', size: 5027783488, sha256: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785' }),

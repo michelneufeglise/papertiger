@@ -5,6 +5,7 @@ import { readSettings } from './settings'
 import { getSources } from './sourcesStore'
 import { getPaper, updateSection } from './paper'
 import { flashTiger, suppressFinishFlash } from './tiger'
+import { getCachedHardwareInfo, sourceBudgetFor } from './hardware'
 import { describeVoice, getVoice } from './voice'
 
 export interface WriteContext {
@@ -14,6 +15,8 @@ export interface WriteContext {
   sources: { name: string; text: string }[]
   intent: string[] // recent user chat messages
   style: string[]
+  /** Total characters of source excerpts; defaults to 9000. */
+  sourceBudget?: number
 }
 
 const SYSTEM_PROMPT =
@@ -22,7 +25,7 @@ const SYSTEM_PROMPT =
   'numbers. Output plain paragraphs only: no markdown headings, no bullet lists, no preamble, no ' +
   'closing remarks.'
 
-const SOURCE_CHAR_BUDGET = 9000
+const DEFAULT_SOURCE_CHAR_BUDGET = 9000
 const OTHER_SECTION_SUMMARY_CHARS = 300
 
 export function buildSectionMessages(ctx: WriteContext): ChatMessage[] {
@@ -58,7 +61,7 @@ export function buildSectionMessages(ctx: WriteContext): ChatMessage[] {
     lines.push('No sources have been added. Write from the notes above only.')
   } else {
     lines.push('Source excerpts:')
-    const perSourceBudget = Math.max(1, Math.floor(SOURCE_CHAR_BUDGET / ctx.sources.length))
+    const perSourceBudget = Math.max(1, Math.floor((ctx.sourceBudget ?? DEFAULT_SOURCE_CHAR_BUDGET) / ctx.sources.length))
     for (const source of ctx.sources) {
       lines.push('')
       lines.push(`### ${source.name}`)
@@ -96,6 +99,10 @@ export async function writeSection(sectionId: string, signal?: AbortSignal): Pro
 
   const sources = getSources().filter(s => s.status === 'done')
 
+  const sourceBudget = await getCachedHardwareInfo()
+    .then(sourceBudgetFor)
+    .catch(() => sourceBudgetFor(null))
+
   const ctx: WriteContext = {
     paperTitle: paper.title,
     sectionTitle: section.title,
@@ -105,6 +112,7 @@ export async function writeSection(sectionId: string, signal?: AbortSignal): Pro
     sources: sources.map(s => ({ name: s.name, text: s.text })),
     intent: intentProvider(),
     style: describeVoice(getVoice()),
+    sourceBudget,
   }
 
   const messages = buildSectionMessages(ctx)

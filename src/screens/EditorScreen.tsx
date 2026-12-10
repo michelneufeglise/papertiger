@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
 import { Zap, Download, Square } from 'lucide-react'
@@ -9,6 +9,26 @@ import type { Paper } from '../lib/paper'
 interface GenerationError {
   sectionId: string
   message: string
+}
+
+/** "reading the sources… m:ss" until the first text arrives, then "writing…". */
+const WritingStatus: React.FC<{ hasText: boolean }> = ({ hasText }) => {
+  const [seconds, setSeconds] = useState(0)
+
+  useEffect(() => {
+    if (hasText) return
+    const started = Date.now()
+    const id = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000)
+    return () => window.clearInterval(id)
+  }, [hasText])
+
+  if (hasText) return <div className="mt-2 font-mono text-xs text-fg-muted">writing…</div>
+  const label = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  return (
+    <div className="mt-2 font-mono text-xs text-fg-muted" aria-live="off">
+      reading the sources… {label}
+    </div>
+  )
 }
 
 export const EditorScreen: React.FC = () => {
@@ -160,7 +180,7 @@ export const EditorScreen: React.FC = () => {
               </div>
 
               {isCurrentGenerating && (
-                <div className="mt-2 font-mono text-xs text-fg-muted">writing…</div>
+                <WritingStatus key={currentSection.id} hasText={currentSection.content.length > 0} />
               )}
 
               {generationError && generationError.sectionId === currentSection.id && (

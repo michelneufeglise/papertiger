@@ -27,3 +27,6 @@ src-tauri/.env
 
 # Bundled llama.cpp engine (npm run fetch:engine)
 src-tauri/binaries/
+
+# Release DMGs (npm run build:mac)
+dist-release/

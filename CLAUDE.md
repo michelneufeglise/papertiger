@@ -531,7 +531,7 @@ describing what was planned and what was implemented.
 - **Bug fixed during verification:** cancelling a download crashed the Vite dev server (an unhandled `ERR_STREAM_DESTROYED` on the `.part` write stream). The fix is in `engineDev.ts` only.
 - **Not verified / open:**
   - ~~`tauri build` refuses the placeholder identifier `com.tauri.dev`~~ Resolved: the identifier is now `app.papertiger` (see the 2026-12-09 entry).
-  - Intel: the x64 tarball wasn't fetched, and `bundle.macOS.frameworks` lists the arm64 dylib set (including `libggml-metal`). An Intel build will likely need its own list.
+  - Intel: the x64 tarball wasn't fetched, and `bundle.macOS.frameworks` lists the arm64 dylib set (including `libggml-metal`). An Intel build will likely need its own list. (Addressed in the 2026-12-10 entry: one universal build.)
   - The router's per-model child ports are unauthenticated and CORS-open on 127.0.0.1, the same as Ollama's. Only the router port needs the key.
   - The Ollama clone path never ran (no identical blob on this Mac). No signing or notarization was done.
   - The wizard couldn't be walked by eye in the Tauri window: the window sat behind others, so WebKit paused its animations.
@@ -552,3 +552,23 @@ describing what was planned and what was implemented.
   - Settings in the preview shows "12.2 GB in ~/Library/Application Support/app.papertiger/models".
   - `npm run tauri dev` starts with the new identifier.
   - The Rust move path is covered only by its 3 unit tests: on this Mac the middleware moved the folder first.
+
+### 2026-12-10 — Intel Mac build and Qwen3 1.7B writer (Opus plan, Sonnet build)
+- **Why:** a 2018/2019 MacBook Air (dual-core Intel i5, 8 GB) must run the app. The engine is CPU-only there, so the 4B writer takes minutes per section.
+- **1. Universal build** (scripts, built by another agent): `npm run build:mac` makes one universal DMG, `dist-release/papertiger_<version>_universal.dmg`, with `tauri build --target universal-apple-darwin`. `scripts/fetch-engine.mjs` stages a fat (lipo'd) `llama-server` and dylibs from both b13120 tarballs, and picks the arch from `TAURI_ENV_TARGET_TRIPLE` when no `--arch` is given. One-time: `rustup target add x86_64-apple-darwin`.
+- **2. Hardware report:** `hardware_info` sets `apple_silicon` to `cfg!(target_arch = "aarch64")`, the arch of the running slice. The app uses Metal and the new settings on the arm64 slice, and CPU settings on the x86_64 slice (also under Rosetta).
+- **3. Small writer:** `qwen-1.7b-q4` (1 107 409 472 bytes) and `qwen-1.7b-q8` (1 834 426 944 bytes) from `unsloth/Qwen3-1.7B-GGUF`, hybrid thinking (`stripThink`), quality 3 / 4, first in the Qwen card. On Intel, `recommendWriter` picks 1.7B Q4 with a reason line. `writerFit` gives Intel speed notes: 1.7B "about 8–10 words a second", 4B "about 4 words a second", larger "very slow on this Mac". Apple Silicon picks are unchanged.
+- **4. Less waiting:** `sourceBudgetFor(hw)` (5000 chars of source excerpts on Intel, 9000 elsewhere) feeds `writer.ts` through the cached `getCachedHardwareInfo()`. Draft shows "reading the sources… m:ss" until the first text arrives. The Your Mac step shows a note on Intel.
+- **5. Tests and docs:** `src/lib/hardware.test.ts`; README (Requirements, Build the DMG, Installing: the app isn't notarized, use Open Anyway), PHASE3-WRITER.md, DESIGN.md.
+- **Verified:**
+  - 144 tests, lint, build, `cargo test` and `cargo build` are clean.
+  - `npm run build:mac` gives `dist-release/papertiger_0.1.0_universal.dmg` (42 MB, `hdiutil verify` VALID).
+    - The app and `llama-server` are `x86_64 arm64`; every Frameworks dylib is fat except `libggml-metal` (arm64 only).
+    - Both engine slices have minos 13.3.
+  - The fat dev copy is restaged with `rmSync` first. A plain overwrite of the signed copy got it SIGKILLed through the code-signature cache.
+  - Browser preview, Qwen3 1.7B Q4 downloaded through the wizard (sha256 checked):
+    - a Draft Introduction showed "reading the sources… 0:03", then wrote coherent text with no `<think>` leak.
+    - With hardware stubbed as an i5-8210Y with 8 GB, Your Mac shows "CPU" and the Intel note, OCR recommends 4-bit, and Writer recommends 1.7B Q4 with the speed notes.
+  - The DMG's app launched with `arch -x86_64` (vmmap: "X86-64 (translated)"). Your Mac showed "llama.cpp b13120 · CPU" plus the Intel note. The later wizard steps didn't render in the background window (rAF throttling).
+  - The DMG's x86_64 `llama-server` served the 1.7B model under Rosetta and answered a chat request (35 tok/s prompt, 16 tok/s generation on the M1 Max; not representative of an i5).
+  - **Not verified:** real speed and heat on a 2018/2019 Intel MacBook Air.

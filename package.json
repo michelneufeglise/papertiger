@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "tauri": "tauri",
-    "fetch:engine": "node scripts/fetch-engine.mjs"
+    "fetch:engine": "node scripts/fetch-engine.mjs",
+    "build:mac": "node scripts/build-mac.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",

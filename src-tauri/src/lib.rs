@@ -31,8 +31,9 @@ fn run_sysctl(key: &str) -> String {
 #[tauri::command]
 fn hardware_info() -> Result<HardwareInfo, String> {
   let chip = run_sysctl("machdep.cpu.brand_string");
-  let apple_silicon =
-    run_sysctl("hw.optional.arm64") == "1" || std::env::consts::ARCH == "aarch64";
+  // True only when this build can use Metal. An x64 build under Rosetta reports Intel,
+  // which matches its CPU-only engine (hw.optional.arm64 would say 1 there).
+  let apple_silicon = cfg!(target_arch = "aarch64");
 
   let memsize_bytes: f64 = run_sysctl("hw.memsize").parse().unwrap_or(0.0);
   let ram_gb = ((memsize_bytes / 1024f64.powi(3)) * 10.0).round() / 10.0;

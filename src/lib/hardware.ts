@@ -99,6 +99,12 @@ function displayRamGb(hw: HardwareInfo): number {
   return hw.ramGb === 0 ? 16 : hw.ramGb
 }
 
+function intelSpeedNote(model: WriterModel): string {
+  if (model.params === '1.7B' || model.params === '1.5B') return 'CPU only: about 8–10 words a second.'
+  if (model.params === '4B') return 'CPU only: about 4 words a second.'
+  return 'CPU only: very slow on this Mac.'
+}
+
 export function writerFit(model: WriterModel, hw: HardwareInfo): WriterFit {
   const ram = displayRamGb(hw)
 
@@ -112,13 +118,14 @@ export function writerFit(model: WriterModel, hw: HardwareInfo): WriterFit {
   }
 
   if (result.fit === 'fits' && !hw.appleSilicon && hw.source === 'tauri') {
-    return { fit: 'fits', note: 'CPU only on Intel: expect a few words per second.' }
+    return { fit: 'fits', note: intelSpeedNote(model) }
   }
 
   return result
 }
 
 const QWEN_4B_Q4_ID = 'qwen-4b-q4'
+const QWEN_1_7B_Q4_ID = 'qwen-1.7b-q4'
 
 export function recommendWriter(hw: HardwareInfo): { id: string; reason: string } {
   if (hw.ramGb === 0) {
@@ -128,7 +135,10 @@ export function recommendWriter(hw: HardwareInfo): { id: string; reason: string 
   const ram = displayRamGb(hw)
 
   if (!hw.appleSilicon) {
-    return { id: QWEN_4B_Q4_ID, reason: 'Intel Mac: the 4B model keeps writing responsive on the CPU.' }
+    return {
+      id: QWEN_1_7B_Q4_ID,
+      reason: 'Intel Mac: the 1.7B model writes about twice as fast on the processor. Pick 4B for richer writing if you don\'t mind waiting.',
+    }
   }
 
   const qwenModels = WRITER_MODELS.filter(m => m.family === 'qwen')
@@ -146,4 +156,25 @@ export function recommendWriter(hw: HardwareInfo): { id: string; reason: string 
     return { id: best.id, reason: `${ram} GB: the 8B model at 4-bit is the best balance of quality and memory.` }
   }
   return { id: best.id, reason: `${ram} GB: the 4B model keeps memory free for OCR and the app.` }
+}
+
+// --- Source excerpt budget -------------------------------------------------
+
+/** Characters of source excerpts sent with a section prompt. Smaller on Intel, where prefill is slow. */
+export function sourceBudgetFor(hw: HardwareInfo | null | undefined): number {
+  if (hw && hw.source === 'tauri' && !hw.appleSilicon) return 5000
+  return 9000
+}
+
+let hardwarePromise: Promise<HardwareInfo> | null = null
+
+/** Reads the hardware once and reuses the result. */
+export function getCachedHardwareInfo(): Promise<HardwareInfo> {
+  if (!hardwarePromise) {
+    hardwarePromise = getHardwareInfo().catch(err => {
+      hardwarePromise = null
+      throw err
+    })
+  }
+  return hardwarePromise
 }

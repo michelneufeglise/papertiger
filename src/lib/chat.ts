@@ -101,7 +101,7 @@ function pickTargetSectionId(content: string): string | undefined {
 }
 
 /** Characters of source text the chat sees in total, split across the finished sources. */
-const CHAT_SOURCE_CHAR_BUDGET = 6000
+const CHAT_SOURCE_CHAR_BUDGET = 12000
 
 function buildSystemPrompt(): string {
   const paper = getPaper()

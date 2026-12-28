@@ -102,6 +102,7 @@ const DocumentsView: React.FC<{ sources: Source[] }> = ({ sources }) => {
 
       <div>
         <h2 className="font-display text-[26px] leading-tight text-fg doodle-underline">{selected.name}</h2>
+        {selected.note && <p className="mt-2 font-mono text-[11px] text-fg-faint">{selected.note}</p>}
         {selected.text ? (
           <p className="mt-5 text-[13px] leading-[1.6] text-fg whitespace-pre-wrap">{selected.text}</p>
         ) : (

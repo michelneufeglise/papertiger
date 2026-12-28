@@ -32,6 +32,33 @@ export function getSources(): Source[] {
   return state
 }
 
+// The document the user picked in the right-hand panel. Shared so the chat can see it too.
+let viewedId: string | null = null
+const viewedListeners = new Set<Listener>()
+
+export function setViewedSourceId(id: string | null): void {
+  viewedId = id
+  for (const listener of viewedListeners) listener()
+}
+
+export function getViewedSourceId(): string | null {
+  return viewedId
+}
+
+function subscribeViewed(listener: Listener): () => void {
+  viewedListeners.add(listener)
+  return () => viewedListeners.delete(listener)
+}
+
+export function useViewedSourceId(): string | null {
+  return useSyncExternalStore(subscribeViewed, getViewedSourceId, getViewedSourceId)
+}
+
+/** The picked document, or the most recently added one when nothing is picked. */
+export function resolveViewedSource(sources: Source[], id: string | null): Source | undefined {
+  return sources.find(s => s.id === id) ?? sources[sources.length - 1]
+}
+
 export function useSources(): Source[] {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }

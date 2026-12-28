@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PenLine, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { usePaper, wordCount } from '../lib/paper'
-import { useSources } from '../lib/sourcesStore'
+import { useSources, useViewedSourceId, setViewedSourceId, resolveViewedSource } from '../lib/sourcesStore'
 import type { Source } from '../lib/sources'
 import { useSettings } from '../lib/settings'
 import { writerById } from '../lib/models'
@@ -72,8 +72,8 @@ const SOURCE_STATUS_TEXT: Record<Source['status'], string> = {
 }
 
 const DocumentsView: React.FC<{ sources: Source[] }> = ({ sources }) => {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selected = sources.find(s => s.id === selectedId) ?? sources[sources.length - 1]
+  const selectedId = useViewedSourceId()
+  const selected = resolveViewedSource(sources, selectedId) ?? sources[sources.length - 1]
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-[12px] border-2 border-dashed border-[var(--line-soft)] p-3">
@@ -83,7 +83,7 @@ const DocumentsView: React.FC<{ sources: Source[] }> = ({ sources }) => {
             <li key={source.id}>
               <button
                 type="button"
-                onClick={() => setSelectedId(source.id)}
+                onClick={() => setViewedSourceId(source.id)}
                 aria-pressed={source.id === selected.id}
                 className={`w-full text-left rounded-md px-2 py-1.5 transition-colors ${
                   source.id === selected.id ? 'bg-rose/40' : 'hover:bg-rose/20'

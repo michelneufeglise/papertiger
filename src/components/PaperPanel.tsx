@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PenLine, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { usePaper, wordCount } from '../lib/paper'
+import { useSources } from '../lib/sourcesStore'
+import type { Source } from '../lib/sources'
 import { useSettings } from '../lib/settings'
 import { writerById } from '../lib/models'
 import { Tiger } from './ui/Tiger'
@@ -61,6 +63,55 @@ function writeCollapsed(collapsed: boolean): void {
   }
 }
 
+const SOURCE_STATUS_TEXT: Record<Source['status'], string> = {
+  queued: 'In de wachtrij',
+  rendering: 'Wordt voorbereid',
+  extracting: 'Tekst wordt gelezen',
+  done: 'Klaar: vraag er in de chat naar',
+  error: 'Kon niet worden gelezen',
+}
+
+const DocumentsView: React.FC<{ sources: Source[] }> = ({ sources }) => {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selected = sources.find(s => s.id === selectedId) ?? sources[sources.length - 1]
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="rounded-[12px] border-2 border-dashed border-[var(--line-soft)] p-3">
+        <div className="font-mono text-[11px] text-fg-faint mb-2">Documenten</div>
+        <ul className="flex flex-col gap-1">
+          {sources.map(source => (
+            <li key={source.id}>
+              <button
+                type="button"
+                onClick={() => setSelectedId(source.id)}
+                aria-pressed={source.id === selected.id}
+                className={`w-full text-left rounded-md px-2 py-1.5 transition-colors ${
+                  source.id === selected.id ? 'bg-rose/40' : 'hover:bg-rose/20'
+                }`}
+              >
+                <span className="block text-[13px] text-fg truncate">{source.name}</span>
+                <span className="block font-mono text-[11px] text-fg-faint">
+                  {SOURCE_STATUS_TEXT[source.status]}
+                  {source.status === 'error' && source.error ? `: ${source.error}` : ''}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div>
+        <h2 className="font-display text-[26px] leading-tight text-fg doodle-underline">{selected.name}</h2>
+        {selected.text ? (
+          <p className="mt-5 text-[13px] leading-[1.6] text-fg whitespace-pre-wrap">{selected.text}</p>
+        ) : (
+          <p className="mt-5 text-[13px] text-fg-faint">{SOURCE_STATUS_TEXT[selected.status]}</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const ShimmerLine: React.FC<{ width: string }> = ({ width }) => (
   <div className="shimmer h-[10px] rounded-full" style={{ width }} />
 )
@@ -68,6 +119,7 @@ const ShimmerLine: React.FC<{ width: string }> = ({ width }) => (
 export const PaperPanel: React.FC = () => {
   const navigate = useNavigate()
   const paper = usePaper()
+  const sources = useSources()
   const settings = useSettings()
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const writingSectionRef = useRef<HTMLDivElement>(null)
@@ -214,6 +266,10 @@ export const PaperPanel: React.FC = () => {
       {/* Body */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3">
         <div className="p-5">
+          {sources.length > 0 ? (
+            <DocumentsView sources={sources} />
+          ) : (
+            <>
           <h2 className="font-display text-[26px] leading-tight text-fg doodle-underline">
             {paper.title || 'Untitled paper'}
           </h2>
@@ -271,6 +327,8 @@ export const PaperPanel: React.FC = () => {
               )
             })}
           </div>
+            </>
+          )}
         </div>
       </div>
 

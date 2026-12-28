@@ -100,16 +100,30 @@ function pickTargetSectionId(content: string): string | undefined {
   return paper.sections.find(s => s.status === 'empty')?.id
 }
 
+/** Characters of source text the chat sees in total, split across the finished sources. */
+const CHAT_SOURCE_CHAR_BUDGET = 6000
+
 function buildSystemPrompt(): string {
   const paper = getPaper()
   const sectionSummary = paper.sections.map(s => `${s.title} (${s.status})`).join(', ') || 'none yet'
-  const sourceNames = getSources().map(s => s.name)
+  const sources = getSources()
+  const sourceNames = sources.map(s => s.name)
+  const readySources = sources.filter(s => s.status === 'done' && s.text.trim().length > 0)
+  const perSourceBudget = readySources.length > 0
+    ? Math.max(1, Math.floor(CHAT_SOURCE_CHAR_BUDGET / readySources.length))
+    : 0
+  const excerpts = readySources.flatMap(s => [
+    '',
+    `### Source: ${s.name}`,
+    s.text.slice(0, perSourceBudget),
+  ])
   return [
     SYSTEM_PROMPT_BASE,
     '',
     `Paper title: ${paper.title || 'Untitled'}`,
     `Sections: ${sectionSummary}`,
     `Sources: ${sourceNames.length > 0 ? sourceNames.join(', ') : 'none yet'}`,
+    ...(excerpts.length > 0 ? ['', 'Source excerpts (use these when answering questions about the sources):', ...excerpts] : []),
   ].join('\n')
 }
 

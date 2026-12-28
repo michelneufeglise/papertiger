@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { mockMessages, getRandomAssistantReply } from '../mock/messages'
 import { getPaper, generateSection } from './paper'
-import { getSources } from './sourcesStore'
+import { getSources, getViewedSourceId, resolveViewedSource } from './sourcesStore'
 import { isWriterConfigured, readSettings } from './settings'
 import { chatStream, getEngineStatus, stripThinking } from './llm'
 import type { ChatMessage as LlmMessage } from './llm'
@@ -100,16 +100,34 @@ function pickTargetSectionId(content: string): string | undefined {
   return paper.sections.find(s => s.status === 'empty')?.id
 }
 
+/** Characters of source text the chat sees in total, split across the finished sources. */
+const CHAT_SOURCE_CHAR_BUDGET = 6000
+
 function buildSystemPrompt(): string {
   const paper = getPaper()
   const sectionSummary = paper.sections.map(s => `${s.title} (${s.status})`).join(', ') || 'none yet'
-  const sourceNames = getSources().map(s => s.name)
+  const sources = getSources()
+  const sourceNames = sources.map(s => s.name)
+  const readySources = sources.filter(s => s.status === 'done' && s.text.trim().length > 0)
+  // The document the user is looking at goes first and gets half the excerpt budget.
+  const viewed = resolveViewedSource(sources, getViewedSourceId())
+  const viewedReady = viewed && readySources.includes(viewed) ? viewed : undefined
+  const others = readySources.filter(s => s !== viewedReady)
+  const ordered = viewedReady ? [viewedReady, ...others] : others
+  const othersBudget = viewedReady ? CHAT_SOURCE_CHAR_BUDGET / 2 : CHAT_SOURCE_CHAR_BUDGET
+  const perOtherBudget = others.length > 0 ? Math.max(1, Math.floor(othersBudget / others.length)) : 0
+  const excerpts = ordered.flatMap(s => {
+    const budget = s === viewedReady ? Math.floor(CHAT_SOURCE_CHAR_BUDGET / 2) : perOtherBudget
+    return ['', `### Source: ${s.name}`, s.text.slice(0, budget)]
+  })
   return [
     SYSTEM_PROMPT_BASE,
     '',
     `Paper title: ${paper.title || 'Untitled'}`,
     `Sections: ${sectionSummary}`,
     `Sources: ${sourceNames.length > 0 ? sourceNames.join(', ') : 'none yet'}`,
+    ...(viewedReady ? [`The user is currently viewing the source "${viewedReady.name}" in the side panel.`] : []),
+    ...(excerpts.length > 0 ? ['', 'Source excerpts (use these when answering questions about the sources):', ...excerpts] : []),
   ].join('\n')
 }
 

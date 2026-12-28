@@ -5,6 +5,7 @@ import { Send, Paperclip, X } from 'lucide-react'
 import { GlassButton, Kbd, Tiger } from '../components/ui'
 import { useChat, sendMessage, clear } from '../lib/chat'
 import { useSettings } from '../lib/settings'
+import { addFiles, pickFiles } from '../lib/addFiles'
 
 const MAX_TEXTAREA_LINES = 6
 const LINE_HEIGHT_PX = 20 // approx line-height for the 14px composer text
@@ -76,6 +77,12 @@ export const ChatScreen: React.FC = () => {
       e.preventDefault()
       handleSendMessage()
     }
+  }
+
+  // Opens the file picker and adds the chosen files to the References library.
+  const handleAttach = async () => {
+    const inputs = await pickFiles()
+    if (inputs.length > 0) await addFiles(inputs)
   }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -267,6 +274,7 @@ export const ChatScreen: React.FC = () => {
             <button
               className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-full text-fg-muted hover:bg-rose/40 hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose"
               aria-label="Attach a file"
+              onClick={() => void handleAttach()}
             >
               <Paperclip size={18} />
             </button>

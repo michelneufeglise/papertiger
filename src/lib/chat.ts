@@ -14,9 +14,15 @@ export interface ChatMessage {
   content: string
   timestamp: Date
   streaming?: boolean
+  /** True for a reply that returns edited text, so the UI can offer to copy it. */
+  edited?: boolean
 }
 
 const WRITE_RE = /\b(write|draft)\b/i
+const EDIT_RE = /\b(bewerk\w*|herschrijf\w*|herformuleer\w*|verbeter\w*|corrigeer\w*|edit|rewrite|proofread)\b/i
+const EDIT_INSTRUCTION =
+  'The user wants you to edit the text they gave you. Reply with only the complete edited text, ' +
+  'with no introduction, no commentary and no quotation marks around it.'
 const HISTORY_LIMIT = 12
 const INTENT_LIMIT = 6
 const CANNED_REPLY_DELAY_MS = 800
@@ -103,7 +109,7 @@ function pickTargetSectionId(content: string): string | undefined {
 /** Characters of source text the chat sees in total, split across the finished sources. */
 const CHAT_SOURCE_CHAR_BUDGET = 12000
 
-function buildSystemPrompt(): string {
+function buildSystemPrompt(editing: boolean): string {
   const paper = getPaper()
   const sectionSummary = paper.sections.map(s => `${s.title} (${s.status})`).join(', ') || 'none yet'
   const sources = getSources()
@@ -122,6 +128,7 @@ function buildSystemPrompt(): string {
   })
   return [
     SYSTEM_PROMPT_BASE,
+    ...(editing ? ['', EDIT_INSTRUCTION] : []),
     '',
     `Paper title: ${paper.title || 'Untitled'}`,
     `Sections: ${sectionSummary}`,
@@ -131,17 +138,21 @@ function buildSystemPrompt(): string {
   ].join('\n')
 }
 
-async function streamAssistantReply(targetSectionId: string | undefined, wantsWriting: boolean): Promise<void> {
+async function streamAssistantReply(
+  targetSectionId: string | undefined,
+  wantsWriting: boolean,
+  editing: boolean,
+): Promise<void> {
   const settings = readSettings()
   const model = settings.writerId ? writerById(settings.writerId) : undefined
 
   const history: LlmMessage[] = state
     .slice(-HISTORY_LIMIT)
     .map(m => ({ role: m.role, content: m.content }))
-  const messages: LlmMessage[] = [{ role: 'system', content: buildSystemPrompt() }, ...history]
+  const messages: LlmMessage[] = [{ role: 'system', content: buildSystemPrompt(editing) }, ...history]
 
   const assistantId = crypto.randomUUID()
-  pushMessage({ id: assistantId, role: 'assistant', content: '', timestamp: new Date(), streaming: true })
+  pushMessage({ id: assistantId, role: 'assistant', content: '', timestamp: new Date(), streaming: true, edited: editing })
 
   // Kick off the section draft alongside the reply, not after it finishes streaming.
   if (wantsWriting && targetSectionId) {
@@ -159,7 +170,7 @@ async function streamAssistantReply(targetSectionId: string | undefined, wantsWr
       {
         think: model?.thinking ? false : undefined,
         numCtx: WRITER_NUM_CTX,
-        temperature: 0.6,
+        temperature: editing ? 0.3 : 0.6,
       },
     )
   } catch (e) {
@@ -193,6 +204,7 @@ export async function sendMessage(content: string): Promise<void> {
   pushMessage({ id: crypto.randomUUID(), role: 'user', content: trimmed, timestamp: new Date() })
 
   const wantsWriting = WRITE_RE.test(trimmed)
+  const editing = !wantsWriting && EDIT_RE.test(trimmed)
   const targetSectionId = wantsWriting ? pickTargetSectionId(trimmed) : undefined
 
   if (isWriterConfigured()) {
@@ -213,7 +225,7 @@ export async function sendMessage(content: string): Promise<void> {
         await generateSection(targetSectionId)
         return
       }
-      await streamAssistantReply(targetSectionId, wantsWriting)
+      await streamAssistantReply(targetSectionId, wantsWriting, editing)
       return
     }
   }

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { Send, Paperclip, X } from 'lucide-react'
+import { Send, Paperclip, X, Copy } from 'lucide-react'
 import { GlassButton, Kbd, Tiger } from '../components/ui'
 import { useChat, sendMessage, clear } from '../lib/chat'
 import { useSettings } from '../lib/settings'
@@ -217,6 +217,15 @@ export const ChatScreen: React.FC = () => {
                           <span className="mt-1.5 px-1 font-mono text-[11px] text-fg-faint opacity-0 group-hover:opacity-100 transition-opacity">
                             {formatTimestamp(message.timestamp)}
                           </span>
+                          {message.edited && !message.streaming && message.content && (
+                            <button
+                              type="button"
+                              onClick={() => void navigator.clipboard.writeText(message.content)}
+                              className="mt-1 inline-flex items-center gap-1.5 px-1 font-mono text-[11px] text-fg-muted hover:text-fg"
+                            >
+                              <Copy size={12} /> Kopieer bewerkte tekst
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
